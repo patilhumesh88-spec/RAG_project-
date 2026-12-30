@@ -1,0 +1,14 @@
+# Core
+python-dotenv>=1.0.0
+
+# Uncomment the RAG / LLM stack you choose to use:
+# google-genai
+# langchain
+# langchain-community
+# langchain-huggingface
+# sentence-transformers
+# chromadb
+# pypdf
+
+# Development / testing
+# pytest
