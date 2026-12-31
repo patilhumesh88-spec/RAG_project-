@@ -1,14 +1,9 @@
-# Core
-python-dotenv>=1.0.0
+# Ingestion pipeline (pinned)
+python-dotenv==1.2.5
+yt-dlp[default]==2026.12.12
+faster-whisper==1.2.1
+weaviate-client==4.25.1
 
-# Uncomment the RAG / LLM stack you choose to use:
+# Optional future RAG / LLM / testing packages:
 # google-genai
-# langchain
-# langchain-community
-# langchain-huggingface
-# sentence-transformers
-# chromadb
-# pypdf
-
-# Development / testing
 # pytest
