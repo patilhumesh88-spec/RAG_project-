@@ -2,7 +2,7 @@
 
 A dual-video Python learning platform combining two full YouTube courses (**freeCodeCamp.org** and **codebasics**), an **in-browser Pyodide Python sandbox**, and a **timestamp-citing RAG tutor** backed by Weaviate and Gemini (plus Bring Your Own Key support for 6 LLM providers).
 
-**Live Demo:** `<ADD_VERCEL_URL_HERE>`
+**Live Demo:** [https://rag-project-rosy-six.vercel.app/](https://rag-project-rosy-six.vercel.app/)
 
 ## Architecture
 

@@ -8,6 +8,7 @@
 ## 1. Current State (Snapshot)
 
 - **Repo URL:** `https://github.com/patilhumesh88-spec/RAG_project-` (`origin/main`)
+- **Live Demo:** `https://rag-project-rosy-six.vercel.app/`
 - **Local Workspace Path:** `C:\Users\Lenovo\Projects\RAG_project-` (**outside OneDrive** — always work here!)
   - Old abandoned copy inside OneDrive: `C:\Users\Lenovo\OneDrive\Pictures\Documents\GitHub\RAG_project-` (safe to delete manually once confirmed).
 - **Status:** Full-stack v1 **complete, verified locally, and pushed to `main`** (Vercel env vars confirmed ready).
@@ -175,16 +176,15 @@ docker compose up -d
 
 ## 8. Where to Resume Next
 
-1. **Replace `<ADD_VERCEL_URL_HERE>` in `README.md`** once your Vercel deployment URL is live.
-2. **Verify production Vercel deployment:**
-   - Test `GET https://<your-domain>/api/quota` (expect `limit: 20`).
-   - Test `GET https://<your-domain>/api/keepalive` (expect `401` without auth, `200 { ok: true }` with `Bearer <CRON_SECRET>`).
+1. **Verify production Vercel deployment (`https://rag-project-rosy-six.vercel.app/`):**
+   - Test `GET https://rag-project-rosy-six.vercel.app/api/quota` (expect `limit: 20`).
+   - Test `GET https://rag-project-rosy-six.vercel.app/api/keepalive` (expect `401` without auth, `200 { ok: true }` with `Bearer <CRON_SECRET>`).
    - Confirm Vercel **Root Directory** is set to `web` and all 6 env vars are set in **Production**.
-3. **Delete the old OneDrive copy** (from a terminal outside it) if you haven't already:
+2. **Delete the old OneDrive copy** (from a terminal outside it) if you haven't already:
    ```powershell
    Remove-Item "C:\Users\Lenovo\OneDrive\Pictures\Documents\GitHub\RAG_project-" -Recurse -Force
    ```
-4. **Optional v2 enhancements:**
+3. **Optional v2 enhancements:**
    - Download both audio files on a different network and run `transcribe.py` → `build_chunks.py` → `ingest_weaviate.py` to upgrade from `.json3` auto-captions (`6GuyMZ-cSzE`) to Whisper `large-v3-turbo` transcripts.
    - Polish UI styling (split-pane resize handle, markdown/code-block rendering in chat replies, mobile tab switcher).
    - Add automated unit/integration tests (e.g., citation post-validation, error-type regex extraction, quota rollback).
