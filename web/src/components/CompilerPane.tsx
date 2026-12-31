@@ -62,8 +62,8 @@ function buildEditorSurfaceTheme(isDark: boolean) {
     {
       "&": {
         height: "100%",
-        backgroundColor: isDark ? "#111114" : "#ffffff",
-        color: isDark ? "#f4f4f5" : "#09090b",
+        backgroundColor: isDark ? "#111114" : "#f8f4ec",
+        color: isDark ? "#f4f4f5" : "#27221c",
         fontSize: "12px",
       },
       ".cm-scroller": {
@@ -74,12 +74,12 @@ function buildEditorSurfaceTheme(isDark: boolean) {
       },
       ".cm-content": {
         padding: "10px 0",
-        caretColor: isDark ? "#38bdf8" : "#0284c7",
+        caretColor: isDark ? "#38bdf8" : "#256b9a",
       },
       ".cm-gutters": {
-        backgroundColor: isDark ? "#111114" : "#ffffff",
-        color: isDark ? "#52525b" : "#a1a1aa",
-        borderRight: isDark ? "1px solid #1f1f23" : "1px solid #ededf0",
+        backgroundColor: isDark ? "#111114" : "#f8f4ec",
+        color: isDark ? "#52525b" : "#9c9181",
+        borderRight: isDark ? "1px solid #1f1f23" : "1px solid #e6dfd3",
       },
       ".cm-lineNumbers .cm-gutterElement": {
         padding: "0 10px 0 8px",
@@ -87,16 +87,16 @@ function buildEditorSurfaceTheme(isDark: boolean) {
       ".cm-activeLine": {
         backgroundColor: isDark
           ? "rgba(255, 255, 255, 0.035)"
-          : "rgba(9, 9, 11, 0.03)",
+          : "rgba(39, 34, 28, 0.045)",
       },
       ".cm-activeLineGutter": {
         backgroundColor: isDark
           ? "rgba(255, 255, 255, 0.035)"
-          : "rgba(9, 9, 11, 0.03)",
-        color: isDark ? "#a1a1aa" : "#52525b",
+          : "rgba(39, 34, 28, 0.045)",
+        color: isDark ? "#a1a1aa" : "#5c5347",
       },
       ".cm-cursor, .cm-dropCursor": {
-        borderLeftColor: isDark ? "#38bdf8" : "#0284c7",
+        borderLeftColor: isDark ? "#38bdf8" : "#256b9a",
       },
       "&.cm-focused": {
         outline: "none",
@@ -104,7 +104,7 @@ function buildEditorSurfaceTheme(isDark: boolean) {
       ".cm-selectionBackground, ::selection": {
         backgroundColor: isDark
           ? "rgba(14, 165, 233, 0.22) !important"
-          : "rgba(2, 132, 199, 0.16) !important",
+          : "rgba(37, 107, 154, 0.16) !important",
       },
     },
     { dark: isDark }

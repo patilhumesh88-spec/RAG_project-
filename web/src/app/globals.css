@@ -43,21 +43,21 @@ html.dark {
 
 html.light {
   color-scheme: light;
-  --bg-app: #fafafa;
-  --bg-surface: #ffffff;
-  --bg-elevated: #f4f4f5;
-  --bg-subtle: #f7f7f9;
-  --border-default: #e4e4e7;
-  --border-subtle: #ededf0;
-  --text-primary: #09090b;
-  --text-secondary: #52525b;
-  --text-muted: #71717a;
-  --accent-fcc: #059669;
-  --accent-cb: #0284c7;
-  --code-surface: #f8f8fa;
-  --code-inline-bg: #f1f1f4;
-  --scrollbar-thumb: #d4d4d8;
-  --scrollbar-thumb-hover: #a1a1aa;
+  --bg-app: #f2ede4;
+  --bg-surface: #f8f4ec;
+  --bg-elevated: #ede7da;
+  --bg-subtle: #f4efe6;
+  --border-default: #ddd5c7;
+  --border-subtle: #e6dfd3;
+  --text-primary: #27221c;
+  --text-secondary: #5c5347;
+  --text-muted: #7c7163;
+  --accent-fcc: #1e7e5f;
+  --accent-cb: #256b9a;
+  --code-surface: #f1ece2;
+  --code-inline-bg: #eae3d5;
+  --scrollbar-thumb: #cfc6b6;
+  --scrollbar-thumb-hover: #b8ad9b;
 }
 
 body {

@@ -438,9 +438,9 @@ export default function HomePage() {
             type="button"
             onClick={toggleTheme}
             aria-label={
-              theme === "dark" ? "Switch to Studio Light mode" : "Switch to Dark mode"
+              theme === "dark" ? "Switch to Warm Light mode" : "Switch to Dark mode"
             }
-            title={theme === "dark" ? "Studio Light mode" : "Dark mode"}
+            title={theme === "dark" ? "Warm Light mode" : "Dark mode"}
             className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-line bg-surface text-fg-secondary transition-colors hover:bg-elevated hover:text-fg"
           >
             {theme === "dark" ? (
