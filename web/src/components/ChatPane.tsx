@@ -19,6 +19,7 @@ import {
   GitCompareArrows,
   Repeat,
   Sparkles,
+  Trash2,
   Zap,
 } from "lucide-react";
 import Markdown, { type Components } from "react-markdown";
@@ -439,6 +440,13 @@ export function ChatPane({
     void sendMessage(input);
   };
 
+  const handleClearChat = () => {
+    if (sending || messages.length === 0) return;
+    setMessages([]);
+    setInput("");
+    setLoadingStage(0);
+  };
+
   const loadingText =
     loadingStage === 0
       ? scope === "all"
@@ -480,15 +488,30 @@ export function ChatPane({
           </button>
         </div>
 
-        <label className="ml-auto flex cursor-pointer items-center gap-1.5 whitespace-nowrap text-[11px] text-fg-secondary select-none">
-          <input
-            type="checkbox"
-            checked={includeEditorContext}
-            onChange={(e) => setIncludeEditorContext(e.target.checked)}
-            className="h-3.5 w-3.5 rounded border-line bg-app accent-sky-500"
-          />
-          <span>Editor context</span>
-        </label>
+        <div className="ml-auto flex shrink-0 items-center gap-2">
+          <label className="flex cursor-pointer items-center gap-1.5 whitespace-nowrap text-[11px] text-fg-secondary select-none">
+            <input
+              type="checkbox"
+              checked={includeEditorContext}
+              onChange={(e) => setIncludeEditorContext(e.target.checked)}
+              className="h-3.5 w-3.5 rounded border-line bg-app accent-sky-500"
+            />
+            <span>Editor context</span>
+          </label>
+          {messages.length > 0 && (
+            <button
+              type="button"
+              onClick={handleClearChat}
+              disabled={sending}
+              title="Clear chat history"
+              aria-label="Clear chat history"
+              className="inline-flex items-center gap-1 rounded-md border border-line bg-surface px-1.5 py-0.5 text-[11px] font-medium text-fg-muted transition-colors hover:bg-subtle hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <Trash2 className="h-3 w-3" />
+              <span className="hidden sm:inline">Clear</span>
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Scrollable message list */}
