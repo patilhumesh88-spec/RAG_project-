@@ -129,6 +129,7 @@ function buildSystemInstruction(
     "Answer the learner's question clearly, accurately, and thoroughly using the provided course transcript chunks as your primary reference.",
     "If editor code/output/stderr is provided, explain and fix the learner's issue directly while pointing to the most relevant course timestamps.",
     "MARKDOWN FORMATTING RULES:",
+    "- CRITICAL JSON NEWLINES: Inside the JSON \"answer\" string, you MUST emit real newline breaks (JSON \\n): use \\n\\n before every ### heading, \\n before every `- ` or numbered list item, and \\n immediately after ```python, before every line of Python code, and before the closing ```. Never put headings, bullets, or Python code on the same line.",
     "- Start with a concise 1-2 sentence direct answer.",
     "- Follow with structured **Key Points** or **Step-by-Step** bullet points (bolding key terms).",
     "- Use clean Markdown headings (###), bullet/numbered lists, inline `code`, and short paragraphs — keep explanations thorough yet scannable, with no walls of text.",
@@ -218,6 +219,54 @@ function extractJsonObject(raw: string): unknown {
   }
 }
 
+function normalizeAnswerMarkdown(text: string): string {
+  let out = text.replace(/\r\n/g, "\n");
+
+  // Unescape accidental double-escaped \\n sequences.
+  const realNewlines = (out.match(/\n/g) ?? []).length;
+  if (out.includes("\\n")) {
+    if (realNewlines < 2) {
+      out = out.replace(/\\n/g, "\n");
+    } else {
+      out = out
+        .replace(/\\n(?=#{2,3}\s)/g, "\n")
+        .replace(/\\n(?=(?:[-*]|\d+\.)\s)/g, "\n")
+        .replace(/\\n(?=```)/g, "\n")
+        .replace(/(```[a-zA-Z0-9_+-]*)\\n/g, "$1\n");
+    }
+  }
+
+  // Split around fenced blocks so Python comments/code inside fences are not mangled.
+  const segments = out.split(/(```[\s\S]*?```)/g);
+  const normalized = segments.map((segment) => {
+    if (segment.startsWith("```") && segment.endsWith("```") && segment.length >= 6) {
+      const bodyWithHeader = segment.slice(3, -3);
+      const headerMatch = /^([a-zA-Z0-9_+-]*)[ \t]*\n?([\s\S]*)$/.exec(
+        bodyWithHeader
+      );
+      const lang = headerMatch?.[1] ?? "";
+      const code = (headerMatch?.[2] ?? bodyWithHeader)
+        .replace(/^\n+/, "")
+        .replace(/\s+$/, "");
+      return `\n\n\`\`\`${lang}\n${code}\n\`\`\`\n\n`;
+    }
+
+    return segment
+      // Ensure ### and ## headings always start on a new paragraph without splitting "###".
+      .replace(/([^\n#])[ \t]*(#{2,3}[ \t]+)/g, "$1\n\n$2")
+      // Split a flattened bold bullet right after a heading (e.g. "### Key Points - **Keys**").
+      .replace(/^(#{2,3}[ \t]+[^-\n]+?)[ \t]+(-[ \t]+\*\*)/gm, "$1\n$2")
+      // Ensure flattened bold/numbered list items split onto their own lines.
+      .replace(/([.:;!?])[ \t]+(-[ \t]+\*\*)/g, "$1\n$2")
+      .replace(/([.:;!?])[ \t]+(\d+\.[ \t]+\*\*)/g, "$1\n$2");
+  });
+
+  return normalized
+    .join("")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
 function postValidateCitations(
   parsed: ChatAnswer,
   chunks: CourseChunk[]
@@ -245,7 +294,7 @@ function postValidateCitations(
   }
 
   return {
-    answer: parsed.answer,
+    answer: normalizeAnswerMarkdown(parsed.answer),
     citations: validCitations,
   };
 }
