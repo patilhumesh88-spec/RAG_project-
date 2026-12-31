@@ -8,7 +8,7 @@
 ## 1. Current State (Snapshot)
 
 - **Repo URL:** `https://github.com/patilhumesh88-spec/RAG_project-` (`origin/main`)
-- **Live Demo:** `https://rag-project-rosy-six.vercel.app/`
+- **Live Demo:** `https://rag-project-three-delta.vercel.app/`
 - **Local Workspace Path:** `C:\Users\Lenovo\Projects\RAG_project-` (**outside OneDrive** — always work here!)
   - Old abandoned copy inside OneDrive: `C:\Users\Lenovo\OneDrive\Pictures\Documents\GitHub\RAG_project-` (safe to delete manually once confirmed).
 - **Status:** Full-stack v1 **complete, verified locally, and pushed to `main`** (Vercel env vars confirmed ready).
@@ -176,9 +176,9 @@ docker compose up -d
 
 ## 8. Where to Resume Next
 
-1. **Verify production Vercel deployment (`https://rag-project-rosy-six.vercel.app/`):**
-   - Test `GET https://rag-project-rosy-six.vercel.app/api/quota` (expect `limit: 20`).
-   - Test `GET https://rag-project-rosy-six.vercel.app/api/keepalive` (expect `401` without auth, `200 { ok: true }` with `Bearer <CRON_SECRET>`).
+1. **Verify production Vercel deployment (`https://rag-project-three-delta.vercel.app/`):**
+   - Test `GET https://rag-project-three-delta.vercel.app/api/quota` (expect `limit: 20`).
+   - Test `GET https://rag-project-three-delta.vercel.app/api/keepalive` (expect `401` without auth, `200 { ok: true }` with `Bearer <CRON_SECRET>`).
    - Confirm Vercel **Root Directory** is set to `web` and all 6 env vars are set in **Production**.
 2. **Delete the old OneDrive copy** (from a terminal outside it) if you haven't already:
    ```powershell
