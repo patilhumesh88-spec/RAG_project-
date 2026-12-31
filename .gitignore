@@ -25,9 +25,22 @@ API.env
 # Jupyter Notebooks
 .ipynb_checkpoints/
 
-# Local datasets & vector stores
+# Node / Next.js
+node_modules/
+.next/
+
+# Local datasets, transcripts, media & vector stores
 data/raw/*
 !data/raw/.gitkeep
+data/raw/*.json3
+data/raw/*.info.json
+data/raw/*.mp4
+data/raw/*.m4a
+data/raw/*.webm
+data/raw/*.mp3
+data/raw/*.wav
+data/raw/*.part
+data/raw/*.ytdl
 data/processed/*
 !data/processed/.gitkeep
 chroma_db/
