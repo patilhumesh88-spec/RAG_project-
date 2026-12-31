@@ -17,6 +17,13 @@ import CodeMirror, {
 } from "@uiw/react-codemirror";
 import { python } from "@codemirror/lang-python";
 import { oneDark } from "@codemirror/theme-one-dark";
+import {
+  Keyboard,
+  Play,
+  Square,
+  Terminal,
+  Trash2,
+} from "lucide-react";
 
 export interface EditorSnapshot {
   code: string;
@@ -30,6 +37,7 @@ export interface CompilerPaneHandle {
 }
 
 interface CompilerPaneProps {
+  theme: "dark" | "light";
   onContextChange: (snapshot: EditorSnapshot) => void;
 }
 
@@ -49,43 +57,59 @@ print(f"{student['name']} - {student['course']}")
 print(f"Average score: {avg:.1f}")
 `;
 
-const ideEditorTheme = EditorView.theme({
-  "&": {
-    height: "100%",
-    backgroundColor: "#09090b",
-    color: "#f4f4f5",
-    fontSize: "12px",
-  },
-  ".cm-scroller": {
-    overflow: "auto",
-    fontFamily: "var(--font-geist-mono), ui-monospace, SFMono-Regular, monospace",
-    lineHeight: "1.6",
-  },
-  ".cm-content": {
-    padding: "10px 0",
-  },
-  ".cm-gutters": {
-    backgroundColor: "#09090b",
-    color: "#52525b",
-    borderRight: "1px solid #27272a",
-  },
-  ".cm-activeLine": {
-    backgroundColor: "rgba(39, 39, 42, 0.55)",
-  },
-  ".cm-activeLineGutter": {
-    backgroundColor: "rgba(39, 39, 42, 0.55)",
-    color: "#a1a1aa",
-  },
-  ".cm-cursor, .cm-dropCursor": {
-    borderLeftColor: "#38bdf8",
-  },
-  "&.cm-focused": {
-    outline: "none",
-  },
-  ".cm-selectionBackground, ::selection": {
-    backgroundColor: "rgba(14, 165, 233, 0.25) !important",
-  },
-});
+function buildEditorSurfaceTheme(isDark: boolean) {
+  return EditorView.theme(
+    {
+      "&": {
+        height: "100%",
+        backgroundColor: isDark ? "#111114" : "#ffffff",
+        color: isDark ? "#f4f4f5" : "#09090b",
+        fontSize: "12px",
+      },
+      ".cm-scroller": {
+        overflow: "auto",
+        fontFamily:
+          "var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, Menlo, monospace",
+        lineHeight: "1.65",
+      },
+      ".cm-content": {
+        padding: "10px 0",
+        caretColor: isDark ? "#38bdf8" : "#0284c7",
+      },
+      ".cm-gutters": {
+        backgroundColor: isDark ? "#111114" : "#ffffff",
+        color: isDark ? "#52525b" : "#a1a1aa",
+        borderRight: isDark ? "1px solid #1f1f23" : "1px solid #ededf0",
+      },
+      ".cm-lineNumbers .cm-gutterElement": {
+        padding: "0 10px 0 8px",
+      },
+      ".cm-activeLine": {
+        backgroundColor: isDark
+          ? "rgba(255, 255, 255, 0.035)"
+          : "rgba(9, 9, 11, 0.03)",
+      },
+      ".cm-activeLineGutter": {
+        backgroundColor: isDark
+          ? "rgba(255, 255, 255, 0.035)"
+          : "rgba(9, 9, 11, 0.03)",
+        color: isDark ? "#a1a1aa" : "#52525b",
+      },
+      ".cm-cursor, .cm-dropCursor": {
+        borderLeftColor: isDark ? "#38bdf8" : "#0284c7",
+      },
+      "&.cm-focused": {
+        outline: "none",
+      },
+      ".cm-selectionBackground, ::selection": {
+        backgroundColor: isDark
+          ? "rgba(14, 165, 233, 0.22) !important"
+          : "rgba(2, 132, 199, 0.16) !important",
+      },
+    },
+    { dark: isDark }
+  );
+}
 
 const indentFourSpaces = (view: EditorView): boolean => {
   const { state } = view;
@@ -129,11 +153,16 @@ const unindentFourSpaces = (view: EditorView): boolean => {
   return true;
 };
 
+function formatDuration(ms: number): string {
+  if (ms >= 1000) return `${(ms / 1000).toFixed(2)}s`;
+  return `${Math.round(ms)}ms`;
+}
+
 type WorkerStatus = "idle" | "loading" | "ready" | "running" | "error";
 type ConsoleTab = "output" | "input";
 
 export const CompilerPane = forwardRef<CompilerPaneHandle, CompilerPaneProps>(
-  function CompilerPane({ onContextChange }, ref) {
+  function CompilerPane({ theme, onContextChange }, ref) {
     const [code, setCode] = useState(STARTER_CODE);
     const [stdin, setStdin] = useState("");
     const [stdout, setStdout] = useState("");
@@ -142,14 +171,17 @@ export const CompilerPane = forwardRef<CompilerPaneHandle, CompilerPaneProps>(
     const [statusNote, setStatusNote] = useState<string | null>(null);
     const [initializing, setInitializing] = useState(false);
     const [activeTab, setActiveTab] = useState<ConsoleTab>("output");
+    const [lastRunMs, setLastRunMs] = useState<number | null>(null);
 
     const workerRef = useRef<Worker | null>(null);
     const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const runIdRef = useRef(0);
+    const runStartRef = useRef<number | null>(null);
     const isRunningRef = useRef(false);
     const runHandlerRef = useRef<() => void>(() => {});
     const editorViewRef = useRef<EditorView | null>(null);
 
+    const isDark = theme === "dark";
     const needsStdin = useMemo(() => /\binput\s*\(/.test(code), [code]);
 
     useImperativeHandle(
@@ -206,6 +238,10 @@ export const CompilerPane = forwardRef<CompilerPaneHandle, CompilerPaneProps>(
           clearTimer();
           isRunningRef.current = false;
           setInitializing(false);
+          if (runStartRef.current !== null) {
+            setLastRunMs(performance.now() - runStartRef.current);
+            runStartRef.current = null;
+          }
           setStdout(String(msg.stdout ?? ""));
           setStderr(String(msg.stderr ?? ""));
           setStatus("ready");
@@ -245,6 +281,7 @@ export const CompilerPane = forwardRef<CompilerPaneHandle, CompilerPaneProps>(
       const worker = workerRef.current ?? spawnWorker();
       const id = runIdRef.current + 1;
       runIdRef.current = id;
+      runStartRef.current = performance.now();
       isRunningRef.current = true;
       setActiveTab("output");
       setStdout("");
@@ -260,6 +297,7 @@ export const CompilerPane = forwardRef<CompilerPaneHandle, CompilerPaneProps>(
         if (!isRunningRef.current || runIdRef.current !== id) return;
         isRunningRef.current = false;
         runIdRef.current += 1;
+        runStartRef.current = null;
         setInitializing(false);
         spawnWorker();
         setStatus("idle");
@@ -279,7 +317,7 @@ export const CompilerPane = forwardRef<CompilerPaneHandle, CompilerPaneProps>(
     const extensions = useMemo(
       () => [
         python(),
-        ideEditorTheme,
+        buildEditorSurfaceTheme(isDark),
         Prec.high(
           keymap.of([
             {
@@ -300,7 +338,7 @@ export const CompilerPane = forwardRef<CompilerPaneHandle, CompilerPaneProps>(
           ])
         ),
       ],
-      []
+      [isDark]
     );
 
     const handleStop = () => {
@@ -308,6 +346,7 @@ export const CompilerPane = forwardRef<CompilerPaneHandle, CompilerPaneProps>(
       if (!isRunningRef.current && status !== "loading") return;
       isRunningRef.current = false;
       runIdRef.current += 1;
+      runStartRef.current = null;
       setInitializing(false);
       spawnWorker();
       setStatus("idle");
@@ -321,187 +360,217 @@ export const CompilerPane = forwardRef<CompilerPaneHandle, CompilerPaneProps>(
       setStdout("");
       setStderr("");
       setStatusNote(null);
+      setLastRunMs(null);
     };
 
-    const badgeLabel = statusNote
-      ? statusNote
-      : initializing
-        ? "Loading..."
-        : status === "running"
-          ? "Running..."
-          : status === "error"
-            ? "Error"
-            : status === "ready"
-              ? "Ready"
-              : "Lazy";
+    const statusMeta = initializing
+      ? { dot: "bg-sky-500 animate-pulse", label: "Loading..." }
+      : status === "running"
+        ? { dot: "bg-amber-500 animate-pulse", label: "Running" }
+        : status === "error"
+          ? { dot: "bg-rose-500", label: "Error" }
+          : status === "ready"
+            ? { dot: "bg-emerald-500", label: "Ready" }
+            : { dot: "bg-zinc-500/70", label: "Idle" };
 
     return (
-      <section className="grid h-full min-h-[280px] grid-cols-1 gap-px overflow-hidden rounded-lg border border-zinc-800 bg-zinc-800 sm:min-h-0 sm:grid-cols-[minmax(0,60fr)_minmax(0,40fr)]">
-        {/* Left Pane (60%): CodeMirror 6 Python Editor + Compact Toolbar */}
-        <div className="flex h-full min-h-0 flex-col overflow-hidden bg-zinc-950">
-          <div className="flex h-9 shrink-0 items-center gap-2 border-b border-zinc-800 bg-zinc-900 px-2.5">
-            <span className="text-xs font-semibold text-zinc-200">Python</span>
-            <span className="rounded bg-zinc-800 px-1.5 py-0.5 text-[10px] font-medium text-zinc-400">
-              {badgeLabel}
-            </span>
-            <span className="hidden text-[10px] text-zinc-500 xl:inline">
-              Ctrl/Cmd+Enter
-            </span>
+      <section className="flex h-full min-h-[280px] flex-col overflow-hidden rounded-lg border border-line bg-surface sm:min-h-0">
+        {/* 2-Pane Split: Editor (60%) + Console (40%) */}
+        <div className="grid min-h-0 flex-1 grid-cols-1 gap-px bg-line sm:grid-cols-[minmax(0,60fr)_minmax(0,40fr)]">
+          {/* Left Pane (60%): CodeMirror 6 Python Editor */}
+          <div className="flex h-full min-h-0 flex-col overflow-hidden bg-surface">
+            <div className="flex h-9 shrink-0 items-center gap-2 border-b border-line bg-elevated/70 px-2.5">
+              <span className="font-mono text-[11px] font-medium text-fg-secondary">
+                main.py
+              </span>
+              {statusNote && (
+                <span className="rounded border border-line bg-surface px-1.5 py-0.5 text-[10px] font-medium text-fg-muted">
+                  {statusNote}
+                </span>
+              )}
 
-            <div className="ml-auto flex items-center gap-1">
-              <button
-                type="button"
-                onClick={handleRun}
-                disabled={status === "running"}
-                title="Run code (Ctrl+Enter / Cmd+Enter)"
-                className="rounded bg-emerald-600 px-2.5 py-1 text-[11px] font-medium text-white transition-colors hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                Run
-              </button>
-              <button
-                type="button"
-                onClick={handleStop}
-                disabled={status !== "running" && status !== "loading"}
-                className="rounded border border-zinc-700 bg-zinc-800 px-2 py-1 text-[11px] font-medium text-zinc-200 transition-colors hover:bg-zinc-700 disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                Stop
-              </button>
-              <button
-                type="button"
-                onClick={handleClear}
-                className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-[11px] font-medium text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-200"
-              >
-                Clear
-              </button>
+              <div className="ml-auto flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={handleRun}
+                  disabled={status === "running"}
+                  title="Run code (Ctrl+Enter / Cmd+Enter)"
+                  className="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-2.5 py-1 text-[11px] font-medium text-white transition-colors hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <Play className="h-3 w-3 fill-current" />
+                  <span>Run</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleStop}
+                  disabled={status !== "running" && status !== "loading"}
+                  title="Stop execution"
+                  className="inline-flex items-center gap-1 rounded-md border border-line bg-surface px-2 py-1 text-[11px] font-medium text-fg-secondary transition-colors hover:bg-subtle hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <Square className="h-2.5 w-2.5 fill-current" />
+                  <span>Stop</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleClear}
+                  title="Clear output"
+                  className="inline-flex items-center gap-1 rounded-md border border-line bg-surface px-2 py-1 text-[11px] font-medium text-fg-muted transition-colors hover:bg-subtle hover:text-fg"
+                >
+                  <Trash2 className="h-3 w-3" />
+                  <span className="hidden xl:inline">Clear</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="min-h-[160px] flex-1 overflow-hidden bg-surface sm:min-h-0">
+              <CodeMirror
+                value={code}
+                height="100%"
+                className="h-full"
+                theme={isDark ? oneDark : "light"}
+                extensions={extensions}
+                onChange={(val) => setCode(val)}
+                onCreateEditor={(view) => {
+                  editorViewRef.current = view;
+                }}
+                basicSetup={{
+                  lineNumbers: true,
+                  highlightActiveLine: true,
+                  highlightActiveLineGutter: true,
+                  foldGutter: false,
+                  bracketMatching: true,
+                  closeBrackets: true,
+                  autocompletion: true,
+                  indentOnInput: true,
+                  highlightSelectionMatches: true,
+                  tabSize: 4,
+                }}
+              />
             </div>
           </div>
 
-          <div className="min-h-[160px] flex-1 overflow-hidden sm:min-h-0">
-            <CodeMirror
-              value={code}
-              height="100%"
-              className="h-full"
-              theme={oneDark}
-              extensions={extensions}
-              onChange={(val) => setCode(val)}
-              onCreateEditor={(view) => {
-                editorViewRef.current = view;
-              }}
-              basicSetup={{
-                lineNumbers: true,
-                highlightActiveLine: true,
-                highlightActiveLineGutter: true,
-                foldGutter: false,
-                bracketMatching: true,
-                closeBrackets: true,
-                autocompletion: true,
-                indentOnInput: true,
-                highlightSelectionMatches: true,
-                tabSize: 4,
-              }}
-            />
+          {/* Right Pane (40%): Tabbed Console (Output / Input) */}
+          <div className="flex h-full min-h-0 flex-col overflow-hidden bg-surface">
+            <div
+              role="tablist"
+              aria-label="Console tabs"
+              className="flex h-9 shrink-0 items-center gap-1 border-b border-line bg-elevated/70 px-2"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === "output"}
+                onClick={() => setActiveTab("output")}
+                className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                  activeTab === "output"
+                    ? "bg-surface text-fg shadow-xs ring-1 ring-line"
+                    : "text-fg-muted hover:text-fg"
+                }`}
+              >
+                <Terminal className="h-3 w-3" />
+                <span>Output</span>
+                {activeTab !== "output" && stderr && (
+                  <span
+                    className="h-1.5 w-1.5 rounded-full bg-rose-500"
+                    aria-label="Has error output"
+                  />
+                )}
+                {activeTab !== "output" && !stderr && stdout && (
+                  <span
+                    className="h-1.5 w-1.5 rounded-full bg-emerald-500"
+                    aria-label="Has output"
+                  />
+                )}
+              </button>
+
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === "input"}
+                onClick={() => setActiveTab("input")}
+                className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                  activeTab === "input"
+                    ? "bg-surface text-fg shadow-xs ring-1 ring-line"
+                    : "text-fg-muted hover:text-fg"
+                }`}
+                title={
+                  needsStdin
+                    ? "Your code uses input() — provide stdin lines here"
+                    : "Optional stdin lines for input()"
+                }
+              >
+                <Keyboard className="h-3 w-3" />
+                <span>Input</span>
+                {needsStdin && (
+                  <span
+                    className="h-1.5 w-1.5 rounded-full bg-amber-500"
+                    aria-label="Code uses input()"
+                  />
+                )}
+              </button>
+            </div>
+
+            <div className="flex min-h-[100px] flex-1 flex-col overflow-hidden sm:min-h-0">
+              {activeTab === "output" ? (
+                <pre
+                  role="tabpanel"
+                  className="h-full min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-words bg-surface p-3 font-mono text-xs leading-relaxed"
+                >
+                  {initializing && (
+                    <span className="text-cb">
+                      Loading Python runtime (first run only)...
+                    </span>
+                  )}
+                  {!initializing && stdout && (
+                    <span className="text-emerald-600 dark:text-emerald-300">
+                      {stdout}
+                    </span>
+                  )}
+                  {!initializing && stderr && (
+                    <span className="text-rose-600 dark:text-rose-400">
+                      {stderr}
+                    </span>
+                  )}
+                  {!initializing && !stdout && !stderr && (
+                    <span className="text-fg-muted">
+                      No output yet. Press Run to execute main.py.
+                    </span>
+                  )}
+                </pre>
+              ) : (
+                <textarea
+                  role="tabpanel"
+                  id="compiler-stdin"
+                  aria-label="Standard input (stdin)"
+                  value={stdin}
+                  onChange={(e) => setStdin(e.target.value)}
+                  spellCheck={false}
+                  placeholder={
+                    needsStdin
+                      ? "Type input() values here, one per line..."
+                      : "Optional stdin lines..."
+                  }
+                  className="h-full min-h-0 w-full flex-1 resize-none overflow-auto bg-surface p-3 font-mono text-xs leading-relaxed text-fg placeholder:text-fg-muted outline-none focus:ring-1 focus:ring-inset focus:ring-cb/40"
+                />
+              )}
+            </div>
           </div>
         </div>
 
-        {/* Right Pane (40%): Tabbed Console (Output / Input) */}
-        <div className="flex h-full min-h-0 flex-col overflow-hidden bg-zinc-950">
-          <div
-            role="tablist"
-            aria-label="Console tabs"
-            className="flex h-9 shrink-0 items-center gap-1 border-b border-zinc-800 bg-zinc-900 px-2"
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === "output"}
-              onClick={() => setActiveTab("output")}
-              className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-[11px] font-medium transition-colors ${
-                activeTab === "output"
-                  ? "bg-zinc-800 text-zinc-100"
-                  : "text-zinc-400 hover:text-zinc-200"
-              }`}
-            >
-              <span>Output</span>
-              {activeTab !== "output" && stderr && (
-                <span
-                  className="h-1.5 w-1.5 rounded-full bg-rose-400"
-                  aria-label="Has error output"
-                />
-              )}
-              {activeTab !== "output" && !stderr && stdout && (
-                <span
-                  className="h-1.5 w-1.5 rounded-full bg-emerald-400"
-                  aria-label="Has output"
-                />
-              )}
-            </button>
-
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === "input"}
-              onClick={() => setActiveTab("input")}
-              className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-[11px] font-medium transition-colors ${
-                activeTab === "input"
-                  ? "bg-zinc-800 text-zinc-100"
-                  : "text-zinc-400 hover:text-zinc-200"
-              }`}
-              title={
-                needsStdin
-                  ? "Your code uses input() — provide stdin lines here"
-                  : "Optional stdin lines for input()"
-              }
-            >
-              <span>Input (stdin)</span>
-              {needsStdin && (
-                <span
-                  className="h-1.5 w-1.5 rounded-full bg-amber-400"
-                  aria-label="Code uses input()"
-                />
-              )}
-            </button>
-          </div>
-
-          <div className="flex min-h-[100px] flex-1 flex-col overflow-hidden sm:min-h-0">
-            {activeTab === "output" ? (
-              <pre
-                role="tabpanel"
-                className="h-full min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-words bg-zinc-950 p-3 font-mono text-xs"
-              >
-                {initializing && (
-                  <span className="text-sky-300">
-                    Loading Python runtime (first run only)...
-                  </span>
-                )}
-                {!initializing && stdout && (
-                  <span className="text-emerald-300">{stdout}</span>
-                )}
-                {!initializing && stderr && (
-                  <span className="text-rose-400">{stderr}</span>
-                )}
-                {!initializing && !stdout && !stderr && (
-                  <span className="text-zinc-600">
-                    Click Run or press Ctrl/Cmd+Enter.
-                  </span>
-                )}
-              </pre>
-            ) : (
-              <textarea
-                role="tabpanel"
-                id="compiler-stdin"
-                aria-label="Standard input (stdin)"
-                value={stdin}
-                onChange={(e) => setStdin(e.target.value)}
-                spellCheck={false}
-                placeholder={
-                  needsStdin
-                    ? "Type input() values here, one per line..."
-                    : "Optional stdin lines..."
-                }
-                className="h-full min-h-0 w-full flex-1 resize-none overflow-auto bg-zinc-950 p-3 font-mono text-xs leading-relaxed text-zinc-200 placeholder-zinc-600 outline-none focus:ring-1 focus:ring-inset focus:ring-sky-500/50"
-              />
+        {/* Sleek 24px Bottom IDE Status Bar */}
+        <div className="flex h-6 shrink-0 items-center justify-between border-t border-line bg-elevated/80 px-2.5 font-mono text-[10px] text-fg-muted">
+          <div className="flex items-center gap-3">
+            <span className="inline-flex items-center gap-1.5 text-fg-secondary">
+              <span className={`h-1.5 w-1.5 rounded-full ${statusMeta.dot}`} />
+              <span>Pyodide: {statusMeta.label}</span>
+            </span>
+            {lastRunMs !== null && (
+              <span className="text-fg-muted">
+                Last run: {formatDuration(lastRunMs)}
+              </span>
             )}
           </div>
+          <span className="hidden sm:inline">Ctrl+Enter to run</span>
         </div>
       </section>
     );

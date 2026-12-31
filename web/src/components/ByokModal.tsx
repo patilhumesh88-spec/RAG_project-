@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { KeyRound, X } from "lucide-react";
 
 export type ByokProvider =
   | "gemini"
@@ -137,34 +138,44 @@ export function ByokModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
       aria-labelledby="byok-modal-title"
     >
-      <div className="w-full max-w-md rounded-xl border border-zinc-800 bg-zinc-900 p-5 shadow-2xl">
+      <div className="w-full max-w-md rounded-xl border border-line bg-surface p-5 shadow-2xl">
         <div className="mb-3 flex items-center justify-between">
-          <h2 id="byok-modal-title" className="text-sm font-semibold text-zinc-100">
-            Bring Your Own API Key
-          </h2>
+          <div className="flex items-center gap-2">
+            <span className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-line bg-elevated text-fg-secondary">
+              <KeyRound className="h-3.5 w-3.5" />
+            </span>
+            <h2 id="byok-modal-title" className="text-sm font-semibold text-fg">
+              Bring Your Own API Key
+            </h2>
+          </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded p-1 text-xs text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200"
+            aria-label="Close modal"
+            className="rounded-md p-1 text-fg-muted transition-colors hover:bg-elevated hover:text-fg"
           >
-            Close
+            <X className="h-4 w-4" />
           </button>
         </div>
 
-        <p className="mb-4 text-[11px] text-zinc-400">
-          Stored only in your browser tab&apos;s <code className="text-zinc-300">sessionStorage</code> — never saved on the server.
+        <p className="mb-4 text-[11px] leading-relaxed text-fg-muted">
+          Stored only in this browser tab&apos;s{" "}
+          <code className="rounded bg-code-inline px-1 py-0.5 font-mono text-[10px] text-fg-secondary">
+            sessionStorage
+          </code>{" "}
+          — sent per request via headers and never saved on the server.
         </p>
 
         <form onSubmit={handleSubmit} className="space-y-3">
           <div>
             <label
               htmlFor="byok-provider"
-              className="mb-1 block text-xs font-medium text-zinc-300"
+              className="mb-1 block text-xs font-medium text-fg-secondary"
             >
               Provider
             </label>
@@ -172,7 +183,7 @@ export function ByokModal({
               id="byok-provider"
               value={provider}
               onChange={(e) => setProvider(e.target.value as ByokProvider)}
-              className="w-full rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-xs text-zinc-100 outline-none focus:border-sky-500"
+              className="w-full rounded-md border border-line bg-app px-3 py-2 text-xs text-fg outline-none transition-colors focus:border-cb"
             >
               {(Object.keys(PROVIDER_LABELS) as ByokProvider[]).map((key) => (
                 <option key={key} value={key}>
@@ -185,7 +196,7 @@ export function ByokModal({
           <div>
             <label
               htmlFor="byok-key"
-              className="mb-1 block text-xs font-medium text-zinc-300"
+              className="mb-1 block text-xs font-medium text-fg-secondary"
             >
               API Key
             </label>
@@ -196,24 +207,24 @@ export function ByokModal({
               onChange={(e) => handleKeyChange(e.target.value)}
               placeholder="AIza... / sk-... / gsk_... / sk-ant-... / sk-or-..."
               autoComplete="off"
-              className="w-full rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 font-mono text-xs text-zinc-100 placeholder-zinc-600 outline-none focus:border-sky-500"
+              className="w-full rounded-md border border-line bg-app px-3 py-2 font-mono text-xs text-fg placeholder:text-fg-muted outline-none transition-colors focus:border-cb"
             />
           </div>
 
           <button
             type="button"
             onClick={() => setShowAdvanced((v) => !v)}
-            className="text-[11px] text-sky-400 hover:underline"
+            className="text-[11px] font-medium text-cb hover:underline"
           >
             {showAdvanced ? "Hide advanced options" : "Show model / base URL options"}
           </button>
 
           {(showAdvanced || provider === "custom") && (
-            <div className="space-y-2.5 rounded-md border border-zinc-800 bg-zinc-950/60 p-3">
+            <div className="space-y-2.5 rounded-md border border-line-subtle bg-subtle p-3">
               <div>
                 <label
                   htmlFor="byok-model"
-                  className="mb-1 block text-[11px] font-medium text-zinc-400"
+                  className="mb-1 block text-[11px] font-medium text-fg-secondary"
                 >
                   Model (optional)
                 </label>
@@ -223,7 +234,7 @@ export function ByokModal({
                   value={model}
                   onChange={(e) => setModel(e.target.value)}
                   placeholder="Leave blank for default fast model"
-                  className="w-full rounded-md border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-mono text-xs text-zinc-100 placeholder-zinc-600 outline-none focus:border-sky-500"
+                  className="w-full rounded-md border border-line bg-surface px-2.5 py-1.5 font-mono text-xs text-fg placeholder:text-fg-muted outline-none focus:border-cb"
                 />
               </div>
 
@@ -231,7 +242,7 @@ export function ByokModal({
                 <div>
                   <label
                     htmlFor="byok-baseurl"
-                    className="mb-1 block text-[11px] font-medium text-zinc-400"
+                    className="mb-1 block text-[11px] font-medium text-fg-secondary"
                   >
                     Base URL (required for custom)
                   </label>
@@ -241,7 +252,7 @@ export function ByokModal({
                     value={baseUrl}
                     onChange={(e) => setBaseUrl(e.target.value)}
                     placeholder="https://api.example.com/v1"
-                    className="w-full rounded-md border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-mono text-xs text-zinc-100 placeholder-zinc-600 outline-none focus:border-sky-500"
+                    className="w-full rounded-md border border-line bg-surface px-2.5 py-1.5 font-mono text-xs text-fg placeholder:text-fg-muted outline-none focus:border-cb"
                   />
                 </div>
               )}
@@ -249,7 +260,7 @@ export function ByokModal({
           )}
 
           {error && (
-            <p className="rounded border border-rose-500/40 bg-rose-500/10 px-2.5 py-1.5 text-xs text-rose-300">
+            <p className="rounded-md border border-rose-500/40 bg-rose-500/10 px-2.5 py-1.5 text-xs text-rose-500 dark:text-rose-300">
               {error}
             </p>
           )}
@@ -258,13 +269,13 @@ export function ByokModal({
             <button
               type="button"
               onClick={handleForget}
-              className="rounded-md border border-zinc-700 px-3 py-1.5 text-xs font-medium text-zinc-300 hover:bg-zinc-800"
+              className="rounded-md border border-line bg-elevated px-3 py-1.5 text-xs font-medium text-fg-secondary transition-colors hover:text-fg"
             >
               Forget Key
             </button>
             <button
               type="submit"
-              className="rounded-md bg-sky-600 px-4 py-1.5 text-xs font-medium text-white hover:bg-sky-500"
+              className="rounded-md bg-fg px-4 py-1.5 text-xs font-medium text-app transition-opacity hover:opacity-90"
             >
               Save Key
             </button>

@@ -9,6 +9,18 @@ import {
   type FormEvent,
   type ReactNode,
 } from "react";
+import {
+  ArrowUp,
+  BookOpen,
+  Check,
+  Code2,
+  Copy,
+  ExternalLink,
+  GitCompareArrows,
+  Repeat,
+  Sparkles,
+  Zap,
+} from "lucide-react";
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import coursesRaw from "@/data/courses.json";
@@ -53,15 +65,47 @@ interface ChatPaneProps {
 
 const courses = coursesRaw as CourseItem[];
 
-const STARTER_CHIPS = [
-  "Dictionaries in both courses",
-  "Explain for loops",
-  "How does FastAPI work?",
+const STARTER_PROMPTS = [
+  {
+    title: "Dictionaries in both courses",
+    description: "Compare how freeCodeCamp & codebasics teach dicts",
+    icon: GitCompareArrows,
+    accentClass: "text-fcc",
+  },
+  {
+    title: "Explain for loops",
+    description: "Walkthrough with runnable examples and timestamps",
+    icon: Repeat,
+    accentClass: "text-fg-secondary",
+  },
+  {
+    title: "How does FastAPI work?",
+    description: "Jump straight to the AI API section in codebasics",
+    icon: Zap,
+    accentClass: "text-cb",
+  },
 ] as const;
 
 function getChannelShortName(videoId: string): string {
   const channel = courses.find((c) => c.id === videoId)?.channel ?? videoId;
   return channel.replace(/\.org$/i, "");
+}
+
+function getInstructorAccent(videoId: string) {
+  if (videoId === "rfscVS0vtbw") {
+    return {
+      dot: "bg-fcc",
+      chip: "border-emerald-500/30 bg-emerald-500/8 text-emerald-700 hover:border-emerald-500/50 hover:bg-emerald-500/15 dark:text-emerald-300",
+      time: "text-emerald-600/80 dark:text-emerald-200/80",
+      label: "text-emerald-700 dark:text-emerald-400",
+    };
+  }
+  return {
+    dot: "bg-cb",
+    chip: "border-sky-500/30 bg-sky-500/8 text-sky-700 hover:border-sky-500/50 hover:bg-sky-500/15 dark:text-sky-300",
+    time: "text-sky-600/80 dark:text-sky-200/80",
+    label: "text-sky-700 dark:text-sky-400",
+  };
 }
 
 function formatMmSs(seconds: number): string {
@@ -115,29 +159,39 @@ function CodeBlock({
   };
 
   return (
-    <div className="my-2 overflow-hidden rounded-md border border-zinc-800 bg-zinc-950">
-      <div className="flex items-center justify-between gap-2 border-b border-zinc-800 bg-zinc-900 px-2.5 py-1 text-[10px]">
-        <span className="font-mono font-medium uppercase tracking-wide text-zinc-400">
+    <div className="my-2 overflow-hidden rounded-md border border-line bg-code-bg">
+      <div className="flex items-center justify-between gap-2 border-b border-line bg-elevated/70 px-2.5 py-1 text-[10px]">
+        <span className="font-mono font-medium uppercase tracking-wider text-fg-muted">
           {language || "code"}
         </span>
         <div className="flex items-center gap-1">
           <button
             type="button"
             onClick={handleCopy}
-            className="rounded border border-zinc-700 bg-zinc-800/80 px-1.5 py-0.5 font-medium text-zinc-300 transition-colors hover:bg-zinc-700 hover:text-white"
+            className="inline-flex items-center gap-1 rounded border border-line bg-surface px-1.5 py-0.5 font-medium text-fg-secondary transition-colors hover:text-fg"
           >
-            {copied ? "Copied" : "Copy"}
+            {copied ? (
+              <Check className="h-2.5 w-2.5 text-emerald-500" />
+            ) : (
+              <Copy className="h-2.5 w-2.5" />
+            )}
+            <span>{copied ? "Copied" : "Copy"}</span>
           </button>
           <button
             type="button"
             onClick={handleLoad}
-            className="rounded border border-sky-500/40 bg-sky-500/10 px-1.5 py-0.5 font-medium text-sky-300 transition-colors hover:bg-sky-500/25 hover:text-sky-100"
+            className="inline-flex items-center gap-1 rounded border border-sky-500/35 bg-sky-500/10 px-1.5 py-0.5 font-medium text-sky-700 transition-colors hover:bg-sky-500/20 dark:text-sky-300"
           >
-            {loaded ? "Loaded" : "Load in Editor"}
+            {loaded ? (
+              <Check className="h-2.5 w-2.5 text-emerald-500" />
+            ) : (
+              <Code2 className="h-2.5 w-2.5" />
+            )}
+            <span>{loaded ? "Loaded" : "Load in Editor"}</span>
           </button>
         </div>
       </div>
-      <pre className="overflow-x-auto p-2.5 font-mono text-[11px] leading-relaxed text-zinc-100">
+      <pre className="overflow-x-auto p-2.5 font-mono text-[11px] leading-relaxed text-fg">
         <code>{code}</code>
       </pre>
     </div>
@@ -157,6 +211,7 @@ export function ChatPane({
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
+  const [loadingStage, setLoadingStage] = useState<0 | 1>(0);
   const [scope, setScope] = useState<"all" | "current">("all");
   const [includeEditorContext, setIncludeEditorContext] = useState(true);
 
@@ -171,6 +226,14 @@ export function ChatPane({
   useEffect(() => {
     listEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, sending]);
+
+  useEffect(() => {
+    if (!sending) return;
+    const timer = setTimeout(() => {
+      setLoadingStage(1);
+    }, 900);
+    return () => clearTimeout(timer);
+  }, [sending]);
 
   const markdownComponents = useMemo<Components>(
     () => ({
@@ -196,32 +259,38 @@ export function ChatPane({
         );
       },
       code: ({ children }) => (
-        <code className="rounded bg-zinc-800/90 px-1 py-0.5 font-mono text-[11px] text-sky-200">
+        <code className="rounded bg-code-inline px-1.5 py-0.5 font-mono text-[11px] text-fg">
           {children}
         </code>
       ),
-      p: ({ children }) => <p className="leading-relaxed">{children}</p>,
+      p: ({ children }) => <p className="leading-[1.6]">{children}</p>,
       ul: ({ children }) => (
-        <ul className="list-disc space-y-1 pl-4">{children}</ul>
+        <ul className="list-disc space-y-1 pl-4 text-fg-secondary">{children}</ul>
       ),
       ol: ({ children }) => (
-        <ol className="list-decimal space-y-1 pl-4">{children}</ol>
+        <ol className="list-decimal space-y-1 pl-4 text-fg-secondary">
+          {children}
+        </ol>
       ),
-      li: ({ children }) => <li className="leading-relaxed">{children}</li>,
+      li: ({ children }) => <li className="leading-[1.55] text-fg">{children}</li>,
       h1: ({ children }) => (
-        <h3 className="text-sm font-semibold text-zinc-100">{children}</h3>
+        <h3 className="text-[13px] font-semibold tracking-tight text-fg">
+          {children}
+        </h3>
       ),
       h2: ({ children }) => (
-        <h3 className="text-xs font-semibold text-zinc-100">{children}</h3>
+        <h3 className="text-xs font-semibold tracking-tight text-fg">
+          {children}
+        </h3>
       ),
       h3: ({ children }) => (
-        <h4 className="text-xs font-semibold text-zinc-200">{children}</h4>
+        <h4 className="text-xs font-semibold text-fg-secondary">{children}</h4>
       ),
       strong: ({ children }) => (
-        <strong className="font-semibold text-zinc-100">{children}</strong>
+        <strong className="font-semibold text-fg">{children}</strong>
       ),
       blockquote: ({ children }) => (
-        <blockquote className="border-l-2 border-zinc-700 pl-3 text-zinc-300 italic">
+        <blockquote className="border-l-2 border-line pl-3 text-fg-secondary italic">
           {children}
         </blockquote>
       ),
@@ -230,25 +299,25 @@ export function ChatPane({
           href={href}
           target="_blank"
           rel="noopener noreferrer"
-          className="text-sky-400 underline hover:text-sky-300"
+          className="font-medium text-cb underline decoration-cb/40 underline-offset-2 hover:decoration-cb"
         >
           {children}
         </a>
       ),
       table: ({ children }) => (
-        <div className="my-2 overflow-x-auto rounded border border-zinc-800">
+        <div className="my-2 overflow-x-auto rounded-md border border-line">
           <table className="w-full border-collapse text-left text-[11px]">
             {children}
           </table>
         </div>
       ),
       th: ({ children }) => (
-        <th className="border-b border-zinc-800 bg-zinc-900 px-2 py-1 font-semibold text-zinc-200">
+        <th className="border-b border-line bg-elevated px-2.5 py-1.5 font-medium text-fg">
           {children}
         </th>
       ),
       td: ({ children }) => (
-        <td className="border-t border-zinc-800/70 px-2 py-1 text-zinc-300">
+        <td className="border-t border-line-subtle px-2.5 py-1.5 text-fg-secondary">
           {children}
         </td>
       ),
@@ -273,6 +342,7 @@ export function ChatPane({
 
     setMessages((prev) => [...prev, userMsg]);
     setInput("");
+    setLoadingStage(0);
     setSending(true);
 
     try {
@@ -369,20 +439,30 @@ export function ChatPane({
     void sendMessage(input);
   };
 
-  return (
-    <section className="flex h-full min-h-[420px] flex-col overflow-hidden rounded-lg border border-zinc-800 bg-zinc-900/60 lg:min-h-0">
-      {/* Compact control bar */}
-      <div className="flex h-9 shrink-0 items-center gap-2 border-b border-zinc-800 bg-zinc-900 px-2.5 text-xs">
-        <span className="shrink-0 font-semibold text-zinc-200">Tutor</span>
+  const loadingText =
+    loadingStage === 0
+      ? scope === "all"
+        ? "Searching both courses..."
+        : "Searching current course..."
+      : "Drafting grounded reply...";
 
-        <div className="inline-flex shrink-0 rounded border border-zinc-800 bg-zinc-950 p-0.5">
+  return (
+    <section className="flex h-full min-h-[420px] flex-col overflow-hidden rounded-lg border border-line bg-surface lg:min-h-0">
+      {/* Compact control bar */}
+      <div className="flex h-9 shrink-0 items-center gap-2 border-b border-line bg-elevated/70 px-2.5 text-xs">
+        <span className="inline-flex shrink-0 items-center gap-1.5 font-semibold text-fg">
+          <BookOpen className="h-3.5 w-3.5 text-fg-secondary" />
+          <span>Tutor</span>
+        </span>
+
+        <div className="inline-flex shrink-0 rounded-md border border-line bg-app p-0.5">
           <button
             type="button"
             onClick={() => setScope("all")}
             className={`rounded px-2 py-0.5 text-[11px] font-medium transition-colors ${
               scope === "all"
-                ? "bg-zinc-800 text-zinc-100"
-                : "text-zinc-400 hover:text-zinc-200"
+                ? "bg-surface text-fg shadow-xs ring-1 ring-line-subtle"
+                : "text-fg-muted hover:text-fg"
             }`}
           >
             Both
@@ -392,20 +472,20 @@ export function ChatPane({
             onClick={() => setScope("current")}
             className={`rounded px-2 py-0.5 text-[11px] font-medium transition-colors ${
               scope === "current"
-                ? "bg-zinc-800 text-zinc-100"
-                : "text-zinc-400 hover:text-zinc-200"
+                ? "bg-surface text-fg shadow-xs ring-1 ring-line-subtle"
+                : "text-fg-muted hover:text-fg"
             }`}
           >
             Current
           </button>
         </div>
 
-        <label className="ml-auto flex cursor-pointer items-center gap-1.5 whitespace-nowrap text-[11px] text-zinc-400 select-none">
+        <label className="ml-auto flex cursor-pointer items-center gap-1.5 whitespace-nowrap text-[11px] text-fg-secondary select-none">
           <input
             type="checkbox"
             checked={includeEditorContext}
             onChange={(e) => setIncludeEditorContext(e.target.checked)}
-            className="h-3.5 w-3.5 rounded border-zinc-700 bg-zinc-950 accent-sky-500"
+            className="h-3.5 w-3.5 rounded border-line bg-app accent-sky-500"
           />
           <span>Editor context</span>
         </label>
@@ -414,28 +494,44 @@ export function ChatPane({
       {/* Scrollable message list */}
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
         {messages.length === 0 && (
-          <div className="flex h-full flex-col justify-center gap-3 rounded-lg border border-dashed border-zinc-800 bg-zinc-950/40 p-4 text-xs text-zinc-400">
-            <div>
-              <p className="font-medium text-zinc-200">
-                Ask anything about both Python courses
-              </p>
-              <p className="mt-1 text-[11px] text-zinc-500">
-                Get grounded Markdown answers with clickable timestamps and
-                one-click Load in Editor code blocks.
+          <div className="flex h-full flex-col items-center justify-center gap-5 px-3 py-6 text-center">
+            <div className="flex flex-col items-center gap-2">
+              <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-line bg-elevated text-fg-secondary">
+                <Sparkles className="h-4 w-4" />
+              </span>
+              <h2 className="text-sm font-semibold tracking-tight text-fg">
+                Course Tutor
+              </h2>
+              <p className="max-w-xs text-xs text-fg-muted">
+                Grounded answers with exact timestamps across both Python courses.
               </p>
             </div>
-            <div className="flex flex-wrap gap-1.5">
-              {STARTER_CHIPS.map((prompt) => (
-                <button
-                  key={prompt}
-                  type="button"
-                  onClick={() => void sendMessage(prompt)}
-                  disabled={sending}
-                  className="rounded-full border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-[11px] font-medium text-zinc-200 transition-colors hover:border-sky-500/60 hover:bg-sky-500/10 hover:text-sky-200 disabled:opacity-50"
-                >
-                  {prompt}
-                </button>
-              ))}
+
+            <div className="grid w-full max-w-sm grid-cols-1 gap-2 text-left">
+              {STARTER_PROMPTS.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <button
+                    key={item.title}
+                    type="button"
+                    onClick={() => void sendMessage(item.title)}
+                    disabled={sending}
+                    className="group flex items-start gap-3 rounded-lg border border-line bg-subtle p-3 transition-all duration-150 hover:-translate-y-0.5 hover:border-fg-muted/40 hover:bg-elevated/70 hover:shadow-sm disabled:opacity-50"
+                  >
+                    <span className="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-line bg-surface">
+                      <Icon className={`h-3.5 w-3.5 ${item.accentClass}`} />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-xs font-medium text-fg">
+                        {item.title}
+                      </span>
+                      <span className="mt-0.5 block text-[11px] text-fg-muted">
+                        {item.description}
+                      </span>
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           </div>
         )}
@@ -448,8 +544,8 @@ export function ChatPane({
             }`}
           >
             {msg.role === "assistant" && !msg.isError ? (
-              <div className="w-full max-w-[96%] rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-zinc-200">
-                <div className="space-y-2 text-xs leading-relaxed">
+              <div className="w-full max-w-[97%] rounded-lg border border-line-subtle bg-subtle/60 px-3 py-2.5 text-fg">
+                <div className="space-y-2 text-[12.5px] leading-[1.6]">
                   <Markdown
                     remarkPlugins={[remarkGfm]}
                     components={markdownComponents}
@@ -460,10 +556,10 @@ export function ChatPane({
               </div>
             ) : (
               <div
-                className={`max-w-[92%] whitespace-pre-wrap rounded-lg px-3 py-2 text-xs leading-relaxed ${
+                className={`max-w-[90%] whitespace-pre-wrap rounded-lg px-3 py-2 text-xs leading-relaxed ${
                   msg.role === "user"
-                    ? "bg-sky-600/90 text-white"
-                    : "border border-rose-500/40 bg-rose-500/10 text-rose-200"
+                    ? "bg-fg font-medium text-app"
+                    : "border border-rose-500/35 bg-rose-500/10 text-rose-600 dark:text-rose-200"
                 }`}
               >
                 {msg.content}
@@ -472,7 +568,7 @@ export function ChatPane({
                     <button
                       type="button"
                       onClick={onOpenByok}
-                      className="rounded bg-zinc-100 px-2.5 py-1 text-[11px] font-medium text-zinc-950 hover:bg-white"
+                      className="rounded-md bg-fg px-2.5 py-1 text-[11px] font-medium text-app transition-opacity hover:opacity-90"
                     >
                       Open API Key Settings
                     </button>
@@ -506,71 +602,87 @@ export function ChatPane({
                 ];
 
                 return (
-                  <div className="mt-2 w-full max-w-[96%] rounded-lg border border-zinc-800 bg-zinc-950/70 p-2.5">
-                    <p className="mb-2 text-[11px] font-medium text-zinc-400">
-                      Available in both courses — choose where to watch:
+                  <div className="mt-2 w-full max-w-[97%] rounded-lg border border-line bg-subtle p-2.5">
+                    <p className="mb-2 text-[10px] font-medium uppercase tracking-wider text-fg-muted">
+                      Covered in both courses
                     </p>
                     <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                      {groups.map((group) => (
-                        <div
-                          key={`${msg.id}-group-${group.id}`}
-                          className="rounded-md border border-zinc-800/90 bg-zinc-900/60 p-2"
-                        >
-                          <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-wide text-zinc-400">
-                            {group.label}
-                          </div>
-                          <div className="flex flex-col gap-1">
-                            {group.items.map((cit) => {
-                              const sec = Math.max(0, Math.floor(cit.start_sec));
-                              const ts = formatMmSs(sec);
-                              const ytHref = `https://youtu.be/${cit.video_id}?t=${sec}`;
-                              return (
-                                <div
-                                  key={`${msg.id}-${cit.video_id}-${cit.start_sec}`}
-                                  className="flex items-center gap-1"
-                                >
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      onJumpTo(cit.video_id, cit.start_sec)
-                                    }
-                                    className="flex min-w-0 flex-1 items-center justify-between gap-2 rounded border border-sky-500/35 bg-sky-500/10 px-2 py-1 text-left text-[11px] font-medium text-sky-300 transition-colors hover:bg-sky-500/25"
-                                    title={cit.video_title}
+                      {groups.map((group) => {
+                        const accent = getInstructorAccent(group.id);
+                        return (
+                          <div
+                            key={`${msg.id}-group-${group.id}`}
+                            className="rounded-md border border-line bg-surface p-2"
+                          >
+                            <div className="mb-1.5 flex items-center gap-1.5">
+                              <span
+                                className={`h-1.5 w-1.5 rounded-full ${accent.dot}`}
+                              />
+                              <span
+                                className={`text-[10px] font-semibold uppercase tracking-wide ${accent.label}`}
+                              >
+                                {group.label}
+                              </span>
+                            </div>
+                            <div className="flex flex-col gap-1">
+                              {group.items.map((cit) => {
+                                const sec = Math.max(
+                                  0,
+                                  Math.floor(cit.start_sec)
+                                );
+                                const ts = formatMmSs(sec);
+                                const ytHref = `https://youtu.be/${cit.video_id}?t=${sec}`;
+                                return (
+                                  <div
+                                    key={`${msg.id}-${cit.video_id}-${cit.start_sec}`}
+                                    className="flex items-center gap-1"
                                   >
-                                    <span className="truncate">
-                                      {cit.chapter_title}
-                                    </span>
-                                    <span className="shrink-0 font-mono text-[10px] text-sky-200/90">
-                                      {ts}
-                                    </span>
-                                  </button>
-                                  <a
-                                    href={ytHref}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="shrink-0 rounded border border-zinc-700 px-1.5 py-1 text-[10px] text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
-                                    title={`Open at ${ts} on YouTube`}
-                                  >
-                                    ↗
-                                  </a>
-                                </div>
-                              );
-                            })}
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        onJumpTo(cit.video_id, cit.start_sec)
+                                      }
+                                      className={`flex min-w-0 flex-1 items-center justify-between gap-2 rounded border px-2 py-1 text-left text-[11px] font-medium transition-colors ${accent.chip}`}
+                                      title={cit.video_title}
+                                    >
+                                      <span className="truncate">
+                                        {cit.chapter_title}
+                                      </span>
+                                      <span
+                                        className={`shrink-0 font-mono text-[10px] ${accent.time}`}
+                                      >
+                                        {ts}
+                                      </span>
+                                    </button>
+                                    <a
+                                      href={ytHref}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="inline-flex shrink-0 items-center justify-center rounded border border-line bg-elevated/60 p-1 text-fg-muted transition-colors hover:text-fg"
+                                      title={`Open at ${ts} on YouTube`}
+                                    >
+                                      <ExternalLink className="h-2.5 w-2.5" />
+                                    </a>
+                                  </div>
+                                );
+                              })}
+                            </div>
                           </div>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   </div>
                 );
               }
 
               return (
-                <div className="mt-1.5 flex max-w-[96%] flex-wrap gap-1.5">
+                <div className="mt-1.5 flex max-w-[97%] flex-wrap gap-1.5">
                   {msg.citations.map((cit) => {
                     const shortChannel = getChannelShortName(cit.video_id);
                     const sec = Math.max(0, Math.floor(cit.start_sec));
                     const ts = formatMmSs(sec);
                     const ytHref = `https://youtu.be/${cit.video_id}?t=${sec}`;
+                    const accent = getInstructorAccent(cit.video_id);
                     return (
                       <div
                         key={`${msg.id}-${cit.video_id}-${cit.start_sec}`}
@@ -579,19 +691,30 @@ export function ChatPane({
                         <button
                           type="button"
                           onClick={() => onJumpTo(cit.video_id, cit.start_sec)}
-                          className="rounded-full border border-sky-500/40 bg-sky-500/10 px-2.5 py-0.5 text-[11px] font-medium text-sky-300 transition-colors hover:bg-sky-500/25"
+                          className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-colors ${accent.chip}`}
                           title={cit.video_title}
                         >
-                          [{shortChannel} • {cit.chapter_title} @ {ts}]
+                          <span
+                            className={`h-1.5 w-1.5 rounded-full ${accent.dot}`}
+                          />
+                          <span>{shortChannel}</span>
+                          <span className="opacity-60">·</span>
+                          <span className="max-w-[180px] truncate">
+                            {cit.chapter_title}
+                          </span>
+                          <span className={`font-mono text-[10px] ${accent.time}`}>
+                            {ts}
+                          </span>
                         </button>
                         <a
                           href={ytHref}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="rounded-full border border-zinc-700 px-1.5 py-0.5 text-[10px] text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+                          className="inline-flex items-center gap-0.5 rounded-full border border-line bg-surface px-1.5 py-0.5 font-mono text-[10px] text-fg-muted transition-colors hover:text-fg"
                           title={`Open at ${ts} on YouTube`}
                         >
-                          Open at {ts} ↗
+                          <span>{ts}</span>
+                          <ExternalLink className="h-2.5 w-2.5" />
                         </a>
                       </div>
                     );
@@ -602,8 +725,8 @@ export function ChatPane({
 
             {msg.role === "assistant" && msg.timing && (
               <span
-                className="mt-1 rounded bg-zinc-900 px-1.5 py-0.5 font-mono text-[10px] text-zinc-500"
-                title={`Weaviate ${msg.timing.weaviateMs}ms • LLM ${msg.timing.llmMs}ms`}
+                className="mt-1 font-mono text-[10px] text-fg-muted"
+                title={`Weaviate ${msg.timing.weaviateMs}ms · LLM ${msg.timing.llmMs}ms`}
               >
                 {(msg.timing.totalMs / 1000).toFixed(1)}s
               </span>
@@ -613,8 +736,12 @@ export function ChatPane({
 
         {sending && (
           <div className="flex items-start">
-            <div className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-zinc-400">
-              Searching courses &amp; thinking...
+            <div className="inline-flex items-center gap-2 rounded-lg border border-line bg-subtle px-3 py-2 text-xs text-fg-secondary">
+              <span className="relative flex h-2 w-2">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-cb opacity-60" />
+                <span className="relative inline-flex h-2 w-2 rounded-full bg-cb" />
+              </span>
+              <span className="animate-pulse font-medium">{loadingText}</span>
             </div>
           </div>
         )}
@@ -624,7 +751,7 @@ export function ChatPane({
       {/* Pinned bottom composer */}
       <form
         onSubmit={handleSubmit}
-        className="flex shrink-0 items-center gap-2 border-t border-zinc-800 bg-zinc-900 p-2"
+        className="flex shrink-0 items-center gap-2 border-t border-line bg-elevated/60 p-2"
       >
         <input
           type="text"
@@ -632,14 +759,15 @@ export function ChatPane({
           onChange={(e) => setInput(e.target.value)}
           placeholder="Ask about Python or your editor code..."
           disabled={sending}
-          className="flex-1 rounded-md border border-zinc-700 bg-zinc-950 px-3 py-1.5 text-xs text-zinc-100 placeholder-zinc-500 outline-none focus:border-sky-500 disabled:opacity-50"
+          className="flex-1 rounded-md border border-line bg-surface px-3 py-1.5 text-xs text-fg placeholder:text-fg-muted outline-none transition-colors focus:border-cb disabled:opacity-50"
         />
         <button
           type="submit"
           disabled={sending || !input.trim()}
-          className="rounded-md bg-sky-600 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-sky-500 disabled:cursor-not-allowed disabled:opacity-50"
+          aria-label="Send message"
+          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-fg text-app transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-35"
         >
-          Send
+          <ArrowUp className="h-4 w-4" />
         </button>
       </form>
     </section>

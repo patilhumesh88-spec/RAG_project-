@@ -9,6 +9,13 @@ import {
   useRef,
   useState,
 } from "react";
+import {
+  ArrowLeftRight,
+  ExternalLink,
+  Play,
+  RotateCcw,
+  RotateCw,
+} from "lucide-react";
 import coursesRaw from "@/data/courses.json";
 
 export interface CourseChapter {
@@ -101,7 +108,14 @@ function getShortChannel(channel: string): string {
   return channel.replace(/\.org$/i, "");
 }
 
-function findChapterForTime(course: CourseItem | undefined, sec: number): CourseChapter | undefined {
+function getInstructorDotClass(videoId: string): string {
+  return videoId === "rfscVS0vtbw" ? "bg-fcc" : "bg-cb";
+}
+
+function findChapterForTime(
+  course: CourseItem | undefined,
+  sec: number
+): CourseChapter | undefined {
   if (!course || course.chapters.length === 0) return undefined;
   let matched = course.chapters[0];
   for (const ch of course.chapters) {
@@ -377,8 +391,8 @@ export const VideoPane = forwardRef<VideoPaneHandle, VideoPaneProps>(
     const fallbackHref = `https://youtu.be/${activeCourse?.id ?? activeVideoId}?t=${lastJumpSec}`;
 
     return (
-      <section className="flex h-full min-h-0 flex-col overflow-hidden rounded-lg border border-zinc-800 bg-zinc-900/60">
-        {/* YouTube IFrame + Distraction-Free Focus Overlay */}
+      <section className="flex h-full min-h-0 flex-col overflow-hidden rounded-lg border border-line bg-surface">
+        {/* YouTube IFrame + Distraction-Free Frosted Glass Overlay */}
         <div
           className={`relative aspect-video w-full min-h-0 flex-1 bg-black lg:aspect-auto ${
             disablePointerEvents ? "pointer-events-none" : ""
@@ -388,16 +402,21 @@ export const VideoPane = forwardRef<VideoPaneHandle, VideoPaneProps>(
 
           {overlayMode === "paused" && (
             <div
-              className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-zinc-950/82 p-4 backdrop-blur-sm"
+              className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-4 bg-zinc-950/70 p-4 backdrop-blur-md"
               role="region"
               aria-label="Video paused controls"
             >
-              <div className="text-center">
-                <p className="text-[11px] font-medium uppercase tracking-wider text-zinc-400">
+              <div className="flex flex-col items-center gap-1 text-center">
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-2.5 py-0.5 text-[10px] font-medium uppercase tracking-wider text-zinc-200">
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full ${getInstructorDotClass(
+                      activeCourse?.id ?? ""
+                    )}`}
+                  />
                   Paused • {getShortChannel(activeCourse?.channel ?? "")}
-                </p>
+                </span>
                 {currentChapter && (
-                  <p className="mt-0.5 max-w-md truncate text-xs font-medium text-zinc-200">
+                  <p className="max-w-md truncate text-xs font-medium text-zinc-100">
                     {currentChapter.title}
                   </p>
                 )}
@@ -407,31 +426,35 @@ export const VideoPane = forwardRef<VideoPaneHandle, VideoPaneProps>(
                 <button
                   type="button"
                   onClick={handleResume}
-                  className="rounded-md bg-sky-600 px-4 py-1.5 text-xs font-semibold text-white shadow transition-colors hover:bg-sky-500"
+                  className="inline-flex items-center gap-1.5 rounded-full bg-zinc-100 px-4 py-1.5 text-xs font-semibold text-zinc-950 shadow-sm transition-transform hover:scale-[1.02] hover:bg-white active:scale-[0.98]"
                 >
-                  Resume
+                  <Play className="h-3.5 w-3.5 fill-current" />
+                  <span>Resume</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => handleSkip(-10)}
-                  className="rounded-md border border-zinc-700 bg-zinc-900/90 px-3 py-1.5 text-xs font-medium text-zinc-200 transition-colors hover:bg-zinc-800 hover:text-white"
+                  className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-zinc-900/75 px-3 py-1.5 text-xs font-medium text-zinc-100 transition-colors hover:bg-zinc-800/90"
                 >
-                  -10s
+                  <RotateCcw className="h-3 w-3" />
+                  <span>10s</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => handleSkip(10)}
-                  className="rounded-md border border-zinc-700 bg-zinc-900/90 px-3 py-1.5 text-xs font-medium text-zinc-200 transition-colors hover:bg-zinc-800 hover:text-white"
+                  className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-zinc-900/75 px-3 py-1.5 text-xs font-medium text-zinc-100 transition-colors hover:bg-zinc-800/90"
                 >
-                  +10s
+                  <RotateCw className="h-3 w-3" />
+                  <span>10s</span>
                 </button>
                 {otherCourse && otherCourse.id !== activeCourse?.id && (
                   <button
                     type="button"
                     onClick={handleWatchOtherCourse}
-                    className="rounded-md border border-zinc-700 bg-zinc-900/90 px-3 py-1.5 text-xs font-medium text-zinc-200 transition-colors hover:bg-zinc-800 hover:text-white"
+                    className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-zinc-900/75 px-3 py-1.5 text-xs font-medium text-zinc-100 transition-colors hover:bg-zinc-800/90"
                   >
-                    Switch to {getShortChannel(otherCourse.channel)}
+                    <ArrowLeftRight className="h-3 w-3" />
+                    <span>{getShortChannel(otherCourse.channel)}</span>
                   </button>
                 )}
               </div>
@@ -440,15 +463,15 @@ export const VideoPane = forwardRef<VideoPaneHandle, VideoPaneProps>(
 
           {overlayMode === "ended" && (
             <div
-              className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-zinc-950/94 p-4 backdrop-blur-sm"
+              className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-4 bg-zinc-950/88 p-4 backdrop-blur-md"
               role="region"
               aria-label="Video completed controls"
             >
-              <div className="text-center">
-                <p className="text-[11px] font-medium uppercase tracking-wider text-emerald-400">
+              <div className="flex flex-col items-center gap-1 text-center">
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-medium uppercase tracking-wider text-emerald-300">
                   Course Complete
-                </p>
-                <p className="mt-1 max-w-md truncate text-sm font-semibold text-zinc-100">
+                </span>
+                <p className="max-w-md truncate text-sm font-semibold text-zinc-100">
                   {activeCourse?.title}
                 </p>
               </div>
@@ -457,17 +480,19 @@ export const VideoPane = forwardRef<VideoPaneHandle, VideoPaneProps>(
                 <button
                   type="button"
                   onClick={handleReplay}
-                  className="rounded-md bg-sky-600 px-4 py-1.5 text-xs font-semibold text-white shadow transition-colors hover:bg-sky-500"
+                  className="inline-flex items-center gap-1.5 rounded-full bg-zinc-100 px-4 py-1.5 text-xs font-semibold text-zinc-950 shadow-sm transition-transform hover:scale-[1.02] hover:bg-white"
                 >
-                  Replay
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  <span>Replay</span>
                 </button>
                 {otherCourse && otherCourse.id !== activeCourse?.id && (
                   <button
                     type="button"
                     onClick={handleWatchOtherCourse}
-                    className="rounded-md border border-zinc-700 bg-zinc-900 px-4 py-1.5 text-xs font-medium text-zinc-100 transition-colors hover:bg-zinc-800"
+                    className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-zinc-900/80 px-4 py-1.5 text-xs font-medium text-zinc-100 transition-colors hover:bg-zinc-800"
                   >
-                    Watch {getShortChannel(otherCourse.channel)}
+                    <ArrowLeftRight className="h-3.5 w-3.5" />
+                    <span>Watch {getShortChannel(otherCourse.channel)}</span>
                   </button>
                 )}
               </div>
@@ -475,22 +500,28 @@ export const VideoPane = forwardRef<VideoPaneHandle, VideoPaneProps>(
           )}
         </div>
 
-        {/* Thin 28px bar with fallback YouTube link */}
-        <div className="flex h-7 shrink-0 items-center gap-2 border-t border-zinc-800 bg-zinc-900 px-2.5 text-[11px]">
-          <span className="truncate text-zinc-400">
-            <span className="font-medium text-zinc-200">
+        {/* Thin 28px bar with instructor identity + fallback YouTube link */}
+        <div className="flex h-7 shrink-0 items-center gap-2 border-t border-line bg-elevated/80 px-2.5 text-[11px]">
+          <span
+            className={`h-2 w-2 shrink-0 rounded-full ${getInstructorDotClass(
+              activeCourse?.id ?? ""
+            )}`}
+          />
+          <span className="truncate text-fg-secondary">
+            <span className="font-medium text-fg">
               {getShortChannel(activeCourse?.channel ?? "")}
             </span>
-            {currentChapter ? ` • ${currentChapter.title}` : ""}
+            {currentChapter ? ` · ${currentChapter.title}` : ""}
           </span>
           <a
             href={fallbackHref}
             target="_blank"
             rel="noopener noreferrer"
-            className="ml-auto shrink-0 rounded px-1.5 py-0.5 text-[11px] text-zinc-300 transition-colors hover:bg-zinc-800 hover:text-white"
+            className="ml-auto inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 font-mono text-[10px] text-fg-secondary transition-colors hover:bg-surface hover:text-fg"
             title="Open current position directly on YouTube"
           >
-            Open at {formatMmSs(lastJumpSec)} ↗
+            <span>Open {formatMmSs(lastJumpSec)}</span>
+            <ExternalLink className="h-2.5 w-2.5" />
           </a>
         </div>
       </section>
