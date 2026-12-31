@@ -1,0 +1,330 @@
+[
+  {
+    "id": "6GuyMZ-cSzE",
+    "title": "Python Tutorial for AI: Everything You Need in 2 Hours",
+    "channel": "codebasics",
+    "duration_sec": 7372,
+    "chapters": [
+      {
+        "title": "Intro",
+        "start_time": 0,
+        "end_time": 87,
+        "browser_runnable": true
+      },
+      {
+        "title": "Why Python is popular in AI?",
+        "start_time": 87,
+        "end_time": 167,
+        "browser_runnable": true
+      },
+      {
+        "title": "Should you learn Python in Vibe Coding Era?",
+        "start_time": 167,
+        "end_time": 254,
+        "browser_runnable": true
+      },
+      {
+        "title": "Installation",
+        "start_time": 254,
+        "end_time": 421,
+        "browser_runnable": false
+      },
+      {
+        "title": "Data types, Lists, For loop",
+        "start_time": 421,
+        "end_time": 1289,
+        "browser_runnable": true
+      },
+      {
+        "title": "Dict, Tuples",
+        "start_time": 1289,
+        "end_time": 1884,
+        "browser_runnable": true
+      },
+      {
+        "title": "Functions",
+        "start_time": 1884,
+        "end_time": 2342,
+        "browser_runnable": true
+      },
+      {
+        "title": "Classes",
+        "start_time": 2342,
+        "end_time": 2843,
+        "browser_runnable": true
+      },
+      {
+        "title": "Call LLM",
+        "start_time": 2843,
+        "end_time": 3549,
+        "browser_runnable": false
+      },
+      {
+        "title": "Error Handling",
+        "start_time": 3549,
+        "end_time": 3939,
+        "browser_runnable": true
+      },
+      {
+        "title": "Chatbot with Memory",
+        "start_time": 3939,
+        "end_time": 4215,
+        "browser_runnable": false
+      },
+      {
+        "title": "Structured Output",
+        "start_time": 4215,
+        "end_time": 4474,
+        "browser_runnable": false
+      },
+      {
+        "title": "File Handling",
+        "start_time": 4474,
+        "end_time": 4782,
+        "browser_runnable": true
+      },
+      {
+        "title": "API calling using requests",
+        "start_time": 4782,
+        "end_time": 5186,
+        "browser_runnable": false
+      },
+      {
+        "title": "FastAPI",
+        "start_time": 5186,
+        "end_time": 5583,
+        "browser_runnable": false
+      },
+      {
+        "title": "Database interactions",
+        "start_time": 5583,
+        "end_time": 5976,
+        "browser_runnable": true
+      },
+      {
+        "title": "Project",
+        "start_time": 5976,
+        "end_time": 7372,
+        "browser_runnable": false
+      }
+    ]
+  },
+  {
+    "id": "rfscVS0vtbw",
+    "title": "Learn Python - Full Course for Beginners [Tutorial]",
+    "channel": "freeCodeCamp.org",
+    "duration_sec": 16012,
+    "chapters": [
+      {
+        "title": "Introduction",
+        "start_time": 0,
+        "end_time": 105,
+        "browser_runnable": true
+      },
+      {
+        "title": "Installing Python & PyCharm",
+        "start_time": 105,
+        "end_time": 400,
+        "browser_runnable": false
+      },
+      {
+        "title": "Setup & Hello World",
+        "start_time": 400,
+        "end_time": 623,
+        "browser_runnable": true
+      },
+      {
+        "title": "Drawing a Shape",
+        "start_time": 623,
+        "end_time": 906,
+        "browser_runnable": true
+      },
+      {
+        "title": "Variables & Data Types",
+        "start_time": 906,
+        "end_time": 1623,
+        "browser_runnable": true
+      },
+      {
+        "title": "Working With Strings",
+        "start_time": 1623,
+        "end_time": 2298,
+        "browser_runnable": true
+      },
+      {
+        "title": "Working With Numbers",
+        "start_time": 2298,
+        "end_time": 2906,
+        "browser_runnable": true
+      },
+      {
+        "title": "Getting Input From Users",
+        "start_time": 2906,
+        "end_time": 3157,
+        "browser_runnable": true
+      },
+      {
+        "title": "Building a Basic Calculator",
+        "start_time": 3157,
+        "end_time": 3507,
+        "browser_runnable": true
+      },
+      {
+        "title": "Mad Libs Game",
+        "start_time": 3507,
+        "end_time": 3790,
+        "browser_runnable": true
+      },
+      {
+        "title": "Lists",
+        "start_time": 3790,
+        "end_time": 4244,
+        "browser_runnable": true
+      },
+      {
+        "title": "List Functions",
+        "start_time": 4244,
+        "end_time": 4737,
+        "browser_runnable": true
+      },
+      {
+        "title": "Tuples",
+        "start_time": 4737,
+        "end_time": 5055,
+        "browser_runnable": true
+      },
+      {
+        "title": "Functions",
+        "start_time": 5055,
+        "end_time": 5651,
+        "browser_runnable": true
+      },
+      {
+        "title": "Return Statement",
+        "start_time": 5651,
+        "end_time": 6006,
+        "browser_runnable": true
+      },
+      {
+        "title": "If Statements",
+        "start_time": 6006,
+        "end_time": 6847,
+        "browser_runnable": true
+      },
+      {
+        "title": "If Statements & Comparisons",
+        "start_time": 6847,
+        "end_time": 7237,
+        "browser_runnable": true
+      },
+      {
+        "title": "Building a better Calculator",
+        "start_time": 7237,
+        "end_time": 7637,
+        "browser_runnable": true
+      },
+      {
+        "title": "Dictionaries",
+        "start_time": 7637,
+        "end_time": 8053,
+        "browser_runnable": true
+      },
+      {
+        "title": "While Loop",
+        "start_time": 8053,
+        "end_time": 8421,
+        "browser_runnable": true
+      },
+      {
+        "title": "Building a Guessing Game",
+        "start_time": 8421,
+        "end_time": 9164,
+        "browser_runnable": true
+      },
+      {
+        "title": "For Loops",
+        "start_time": 9164,
+        "end_time": 9680,
+        "browser_runnable": true
+      },
+      {
+        "title": "Exponent Function",
+        "start_time": 9680,
+        "end_time": 10033,
+        "browser_runnable": true
+      },
+      {
+        "title": "2D Lists & Nested Loops",
+        "start_time": 10033,
+        "end_time": 10361,
+        "browser_runnable": true
+      },
+      {
+        "title": "Building a Translator",
+        "start_time": 10361,
+        "end_time": 10818,
+        "browser_runnable": true
+      },
+      {
+        "title": "Comments",
+        "start_time": 10818,
+        "end_time": 11057,
+        "browser_runnable": true
+      },
+      {
+        "title": "Try / Except",
+        "start_time": 11057,
+        "end_time": 11561,
+        "browser_runnable": true
+      },
+      {
+        "title": "Reading Files",
+        "start_time": 11561,
+        "end_time": 12086,
+        "browser_runnable": true
+      },
+      {
+        "title": "Writing to Files",
+        "start_time": 12086,
+        "end_time": 12493,
+        "browser_runnable": true
+      },
+      {
+        "title": "Modules & Pip",
+        "start_time": 12493,
+        "end_time": 13436,
+        "browser_runnable": false
+      },
+      {
+        "title": "Classes & Objects",
+        "start_time": 13436,
+        "end_time": 14257,
+        "browser_runnable": true
+      },
+      {
+        "title": "Building a Multiple Choice Quiz",
+        "start_time": 14257,
+        "end_time": 14908,
+        "browser_runnable": true
+      },
+      {
+        "title": "Object Functions",
+        "start_time": 14908,
+        "end_time": 15157,
+        "browser_runnable": true
+      },
+      {
+        "title": "Inheritance",
+        "start_time": 15157,
+        "end_time": 15643,
+        "browser_runnable": true
+      },
+      {
+        "title": "Python Interpreter",
+        "start_time": 15643,
+        "end_time": 16012,
+        "browser_runnable": false
+      }
+    ]
+  }
+]

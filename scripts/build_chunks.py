@@ -22,6 +22,7 @@ RAW_DIR = Path("data/raw")
 TRANSCRIPTS_DIR = Path("data/transcripts")
 CHUNKS_OUTPUT = Path("data/processed/chunks.json")
 COURSES_OUTPUT = Path("data/courses.json")
+WEB_COURSES_OUTPUT = Path("web/src/data/courses.json")
 
 TARGET_CHUNK_SEC = 45.0
 MIN_CHUNK_SEC = 15.0
@@ -394,11 +395,13 @@ def build_all(
         encoding="utf-8",
     )
 
+    courses_json = json.dumps(courses_manifest, indent=2, ensure_ascii=False)
     courses_output.parent.mkdir(parents=True, exist_ok=True)
-    courses_output.write_text(
-        json.dumps(courses_manifest, indent=2, ensure_ascii=False),
-        encoding="utf-8",
-    )
+    courses_output.write_text(courses_json, encoding="utf-8")
+
+    if Path("web").is_dir():
+        WEB_COURSES_OUTPUT.parent.mkdir(parents=True, exist_ok=True)
+        WEB_COURSES_OUTPUT.write_text(courses_json, encoding="utf-8")
 
     return all_chunks, courses_manifest, stats
 
