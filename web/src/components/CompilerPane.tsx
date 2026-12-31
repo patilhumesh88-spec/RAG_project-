@@ -3,6 +3,7 @@
 import {
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type KeyboardEvent,
@@ -34,6 +35,7 @@ print(f"Average score: {avg:.1f}")
 `;
 
 type WorkerStatus = "idle" | "loading" | "ready" | "running" | "error";
+type ConsoleTab = "output" | "input";
 
 export function CompilerPane({ onContextChange }: CompilerPaneProps) {
   const [code, setCode] = useState(STARTER_CODE);
@@ -43,11 +45,14 @@ export function CompilerPane({ onContextChange }: CompilerPaneProps) {
   const [status, setStatus] = useState<WorkerStatus>("idle");
   const [statusNote, setStatusNote] = useState<string | null>(null);
   const [initializing, setInitializing] = useState(false);
+  const [activeTab, setActiveTab] = useState<ConsoleTab>("output");
 
   const workerRef = useRef<Worker | null>(null);
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const runIdRef = useRef(0);
   const isRunningRef = useRef(false);
+
+  const needsStdin = useMemo(() => /\binput\s*\(/.test(code), [code]);
 
   const clearTimer = useCallback(() => {
     if (timeoutRef.current !== null) {
@@ -127,6 +132,7 @@ export function CompilerPane({ onContextChange }: CompilerPaneProps) {
     const id = runIdRef.current + 1;
     runIdRef.current = id;
     isRunningRef.current = true;
+    setActiveTab("output");
     setStdout("");
     setStderr("");
     setStatusNote(null);
@@ -142,7 +148,7 @@ export function CompilerPane({ onContextChange }: CompilerPaneProps) {
       runIdRef.current += 1;
       setInitializing(false);
       spawnWorker();
-      setStatus("ready");
+      setStatus("idle");
       setStatusNote("Timed out (5s)");
       setStderr(
         "Execution timed out after 5 seconds (possible infinite loop). Worker restarted."
@@ -159,7 +165,7 @@ export function CompilerPane({ onContextChange }: CompilerPaneProps) {
     runIdRef.current += 1;
     setInitializing(false);
     spawnWorker();
-    setStatus("ready");
+    setStatus("idle");
     setStatusNote("Stopped");
     setStderr((prev) =>
       prev ? `${prev}\nExecution stopped.` : "Execution stopped."
@@ -189,103 +195,160 @@ export function CompilerPane({ onContextChange }: CompilerPaneProps) {
   const badgeLabel = statusNote
     ? statusNote
     : initializing
-      ? "Loading Python..."
+      ? "Loading..."
       : status === "running"
         ? "Running..."
         : status === "error"
           ? "Error"
           : status === "ready"
-            ? "Python Ready"
-            : "Lazy (loads on Run)";
+            ? "Ready"
+            : "Lazy";
 
   return (
-    <section className="flex flex-1 flex-col rounded-lg border border-zinc-800 bg-zinc-900/60 overflow-hidden min-h-[280px]">
-      {/* Toolbar */}
-      <div className="flex flex-wrap items-center gap-2 border-b border-zinc-800 bg-zinc-900 px-3 py-2">
-        <span className="text-xs font-semibold text-zinc-200">
-          Python Sandbox
-        </span>
-        <span className="rounded bg-zinc-800 px-2 py-0.5 text-[10px] font-medium text-zinc-400">
-          {badgeLabel}
-        </span>
+    <section className="grid h-full min-h-[260px] grid-cols-1 gap-px overflow-hidden rounded-lg border border-zinc-800 bg-zinc-800 sm:min-h-0 sm:grid-cols-[minmax(0,60fr)_minmax(0,40fr)]">
+      {/* Left Pane (60%): Code Editor + Compact Toolbar */}
+      <div className="flex h-full min-h-0 flex-col bg-zinc-950">
+        <div className="flex h-9 shrink-0 items-center gap-2 border-b border-zinc-800 bg-zinc-900 px-2.5">
+          <span className="text-xs font-semibold text-zinc-200">Python</span>
+          <span className="rounded bg-zinc-800 px-1.5 py-0.5 text-[10px] font-medium text-zinc-400">
+            {badgeLabel}
+          </span>
 
-        <div className="ml-auto flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={handleRun}
-            disabled={status === "running"}
-            className="rounded-md bg-emerald-600 px-3 py-1 text-xs font-medium text-white transition-colors hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            Run
-          </button>
-          <button
-            type="button"
-            onClick={handleStop}
-            disabled={status !== "running" && status !== "loading"}
-            className="rounded-md border border-zinc-700 bg-zinc-800 px-2.5 py-1 text-xs font-medium text-zinc-200 transition-colors hover:bg-zinc-700 disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            Stop
-          </button>
-          <button
-            type="button"
-            onClick={handleClear}
-            className="rounded-md border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-xs font-medium text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-200"
-          >
-            Clear
-          </button>
+          <div className="ml-auto flex items-center gap-1">
+            <button
+              type="button"
+              onClick={handleRun}
+              disabled={status === "running"}
+              className="rounded bg-emerald-600 px-2.5 py-1 text-[11px] font-medium text-white transition-colors hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              Run
+            </button>
+            <button
+              type="button"
+              onClick={handleStop}
+              disabled={status !== "running" && status !== "loading"}
+              className="rounded border border-zinc-700 bg-zinc-800 px-2 py-1 text-[11px] font-medium text-zinc-200 transition-colors hover:bg-zinc-700 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              Stop
+            </button>
+            <button
+              type="button"
+              onClick={handleClear}
+              className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-[11px] font-medium text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-200"
+            >
+              Clear
+            </button>
+          </div>
         </div>
+
+        <textarea
+          value={code}
+          onChange={(e) => setCode(e.target.value)}
+          onKeyDown={handleKeyDown}
+          spellCheck={false}
+          aria-label="Python code editor"
+          className="min-h-[140px] w-full flex-1 resize-none overflow-auto bg-zinc-950 p-3 font-mono text-xs leading-relaxed text-zinc-100 outline-none focus:ring-1 focus:ring-inset focus:ring-sky-500/50 sm:min-h-0"
+        />
       </div>
 
-      {/* Code editor */}
-      <textarea
-        value={code}
-        onChange={(e) => setCode(e.target.value)}
-        onKeyDown={handleKeyDown}
-        spellCheck={false}
-        aria-label="Python code editor"
-        className="min-h-[140px] flex-1 resize-y border-b border-zinc-800 bg-zinc-950 p-3 font-mono text-xs leading-relaxed text-zinc-100 outline-none focus:ring-1 focus:ring-inset focus:ring-sky-500/60"
-      />
-
-      {/* Stdin + Output */}
-      <div className="grid grid-cols-1 gap-px bg-zinc-800 sm:grid-cols-3">
-        <div className="flex flex-col bg-zinc-950/90 p-2">
-          <label
-            htmlFor="compiler-stdin"
-            className="mb-1 text-[10px] font-medium uppercase tracking-wide text-zinc-500"
+      {/* Right Pane (40%): Tabbed Console (Output / Input) */}
+      <div className="flex h-full min-h-0 flex-col bg-zinc-950">
+        <div
+          role="tablist"
+          aria-label="Console tabs"
+          className="flex h-9 shrink-0 items-center gap-1 border-b border-zinc-800 bg-zinc-900 px-2"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "output"}
+            onClick={() => setActiveTab("output")}
+            className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-[11px] font-medium transition-colors ${
+              activeTab === "output"
+                ? "bg-zinc-800 text-zinc-100"
+                : "text-zinc-400 hover:text-zinc-200"
+            }`}
           >
-            Input (stdin)
-          </label>
-          <textarea
-            id="compiler-stdin"
-            value={stdin}
-            onChange={(e) => setStdin(e.target.value)}
-            spellCheck={false}
-            placeholder="Optional input lines..."
-            rows={3}
-            className="w-full flex-1 resize-none rounded border border-zinc-800 bg-zinc-900/70 p-2 font-mono text-xs text-zinc-200 placeholder-zinc-600 outline-none focus:border-zinc-600"
-          />
+            <span>Output</span>
+            {activeTab !== "output" && stderr && (
+              <span
+                className="h-1.5 w-1.5 rounded-full bg-rose-400"
+                aria-label="Has error output"
+              />
+            )}
+            {activeTab !== "output" && !stderr && stdout && (
+              <span
+                className="h-1.5 w-1.5 rounded-full bg-emerald-400"
+                aria-label="Has output"
+              />
+            )}
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "input"}
+            onClick={() => setActiveTab("input")}
+            className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-[11px] font-medium transition-colors ${
+              activeTab === "input"
+                ? "bg-zinc-800 text-zinc-100"
+                : "text-zinc-400 hover:text-zinc-200"
+            }`}
+            title={
+              needsStdin
+                ? "Your code uses input() — provide stdin lines here"
+                : "Optional stdin lines for input()"
+            }
+          >
+            <span>Input (stdin)</span>
+            {needsStdin && (
+              <span
+                className="h-1.5 w-1.5 rounded-full bg-amber-400"
+                aria-label="Code uses input()"
+              />
+            )}
+          </button>
         </div>
 
-        <div className="flex flex-col bg-zinc-950/90 p-2 sm:col-span-2">
-          <span className="mb-1 text-[10px] font-medium uppercase tracking-wide text-zinc-500">
-            Output
-          </span>
-          <pre className="min-h-[68px] max-h-36 flex-1 overflow-auto whitespace-pre-wrap break-words rounded border border-zinc-800 bg-zinc-900/70 p-2 font-mono text-xs">
-            {initializing && (
-              <span className="text-sky-300">
-                Loading Python runtime (first run only)...
-              </span>
-            )}
-            {!initializing && stdout && (
-              <span className="text-emerald-300">{stdout}</span>
-            )}
-            {!initializing && stderr && (
-              <span className="text-rose-400">{stderr}</span>
-            )}
-            {!initializing && !stdout && !stderr && (
-              <span className="text-zinc-600">Click Run to execute code.</span>
-            )}
-          </pre>
+        <div className="flex min-h-[100px] flex-1 flex-col overflow-hidden sm:min-h-0">
+          {activeTab === "output" ? (
+            <pre
+              role="tabpanel"
+              className="h-full min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-words bg-zinc-950 p-3 font-mono text-xs"
+            >
+              {initializing && (
+                <span className="text-sky-300">
+                  Loading Python runtime (first run only)...
+                </span>
+              )}
+              {!initializing && stdout && (
+                <span className="text-emerald-300">{stdout}</span>
+              )}
+              {!initializing && stderr && (
+                <span className="text-rose-400">{stderr}</span>
+              )}
+              {!initializing && !stdout && !stderr && (
+                <span className="text-zinc-600">
+                  Click Run to execute code.
+                </span>
+              )}
+            </pre>
+          ) : (
+            <textarea
+              role="tabpanel"
+              id="compiler-stdin"
+              aria-label="Standard input (stdin)"
+              value={stdin}
+              onChange={(e) => setStdin(e.target.value)}
+              spellCheck={false}
+              placeholder={
+                needsStdin
+                  ? "Type input() values here, one per line..."
+                  : "Optional stdin lines..."
+              }
+              className="h-full min-h-0 w-full flex-1 resize-none overflow-auto bg-zinc-950 p-3 font-mono text-xs leading-relaxed text-zinc-200 placeholder-zinc-600 outline-none focus:ring-1 focus:ring-inset focus:ring-sky-500/50"
+            />
+          )}
         </div>
       </div>
     </section>

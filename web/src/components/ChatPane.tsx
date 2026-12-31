@@ -2,11 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import coursesRaw from "@/data/courses.json";
-import {
-  ByokModal,
-  loadByokSettings,
-  type ByokSettings,
-} from "./ByokModal";
+import type { ByokSettings } from "./ByokModal";
 import type { EditorSnapshot } from "./CompilerPane";
 import type { CourseItem } from "./VideoPane";
 
@@ -37,10 +33,20 @@ interface ChatMessage {
 interface ChatPaneProps {
   activeVideoId: string;
   editorContext: EditorSnapshot;
+  byok: ByokSettings | null;
   onJumpTo: (videoId: string, startSec: number) => void;
+  onOpenByok: () => void;
+  onQuotaRemainingChange: (remaining: number) => void;
+  onQuotaExhausted: () => void;
 }
 
 const courses = coursesRaw as CourseItem[];
+
+const STARTER_CHIPS = [
+  "Dictionaries in both courses",
+  "Explain for loops",
+  "How does FastAPI work?",
+] as const;
 
 function getChannelShortName(videoId: string): string {
   const channel = courses.find((c) => c.id === videoId)?.channel ?? videoId;
@@ -57,7 +63,11 @@ function formatMmSs(seconds: number): string {
 export function ChatPane({
   activeVideoId,
   editorContext,
+  byok,
   onJumpTo,
+  onOpenByok,
+  onQuotaRemainingChange,
+  onQuotaExhausted,
 }: ChatPaneProps) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
@@ -65,65 +75,31 @@ export function ChatPane({
   const [scope, setScope] = useState<"all" | "current">("all");
   const [includeEditorContext, setIncludeEditorContext] = useState(true);
 
-  const [quotaRemaining, setQuotaRemaining] = useState<number | null>(null);
-  const [quotaLimit, setQuotaLimit] = useState<number>(20);
-  const [globalExhausted, setGlobalExhausted] = useState(false);
-
-  const [byok, setByok] = useState<ByokSettings | null>(null);
-  const [byokOpen, setByokOpen] = useState(false);
-  const [byokMountKey, setByokMountKey] = useState(0);
-
   const listEndRef = useRef<HTMLDivElement | null>(null);
+  const msgCounterRef = useRef(0);
 
-  useEffect(() => {
-    let active = true;
-    const stored = loadByokSettings();
-    Promise.resolve().then(() => {
-      if (active && stored) setByok(stored);
-    });
-
-    fetch("/api/quota")
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (!active || !data) return;
-        setQuotaRemaining(
-          typeof data.remaining === "number" ? data.remaining : null
-        );
-        if (typeof data.limit === "number") setQuotaLimit(data.limit);
-        setGlobalExhausted(Boolean(data.globalExhausted));
-      })
-      .catch(() => {
-        // Leave badge as fallback text if offline.
-      });
-
-    return () => {
-      active = false;
-    };
-  }, []);
+  const nextId = (prefix: "u" | "a" | "e") => {
+    msgCounterRef.current += 1;
+    return `${prefix}-${msgCounterRef.current}`;
+  };
 
   useEffect(() => {
     listEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, sending]);
 
-  const openByokModal = () => {
-    setByokMountKey((k) => k + 1);
-    setByokOpen(true);
-  };
-
-  const handleSubmit = async (event: FormEvent) => {
-    event.preventDefault();
-    const trimmed = input.trim();
+  const sendMessage = async (rawText: string) => {
+    const trimmed = rawText.trim();
     if (!trimmed || sending) return;
 
     const userMsg: ChatMessage = {
-      id: `u-${Date.now()}`,
+      id: nextId("u"),
       role: "user",
       content: trimmed,
     };
 
     const history = messages
       .filter((m) => !m.isError)
-      .slice(-6)
+      .slice(-4)
       .map((m) => ({ role: m.role, content: m.content }));
 
     setMessages((prev) => [...prev, userMsg]);
@@ -156,14 +132,14 @@ export function ChatPane({
       const data = await res.json().catch(() => ({}));
 
       if (res.status === 429 && data?.error === "DEMO_LIMIT_REACHED") {
-        setQuotaRemaining(0);
+        onQuotaExhausted();
         setMessages((prev) => [
           ...prev,
           {
-            id: `e-${Date.now()}`,
+            id: nextId("e"),
             role: "assistant",
             content:
-              "Free demo chat limit reached. Click 'API Key' above to add your own key and keep chatting unlimited.",
+              "Free demo chat limit reached. Click 'API Key' in the header to add your own key and keep chatting unlimited.",
             isError: true,
             isLimitError: true,
           },
@@ -175,7 +151,7 @@ export function ChatPane({
         setMessages((prev) => [
           ...prev,
           {
-            id: `e-${Date.now()}`,
+            id: nextId("e"),
             role: "assistant",
             content:
               typeof data?.error === "string"
@@ -188,13 +164,13 @@ export function ChatPane({
       }
 
       if (typeof data.remaining === "number") {
-        setQuotaRemaining(data.remaining);
+        onQuotaRemainingChange(data.remaining);
       }
 
       setMessages((prev) => [
         ...prev,
         {
-          id: `a-${Date.now()}`,
+          id: nextId("a"),
           role: "assistant",
           content: String(data.answer ?? ""),
           citations: Array.isArray(data.citations) ? data.citations : [],
@@ -208,7 +184,7 @@ export function ChatPane({
       setMessages((prev) => [
         ...prev,
         {
-          id: `e-${Date.now()}`,
+          id: nextId("e"),
           role: "assistant",
           content: "Network error while contacting /api/chat.",
           isError: true,
@@ -219,94 +195,79 @@ export function ChatPane({
     }
   };
 
-  const quotaBadge = byok
-    ? {
-        text: `BYOK Active (${byok.provider})`,
-        className:
-          "border-emerald-500/40 bg-emerald-500/10 text-emerald-300",
-      }
-    : globalExhausted
-      ? {
-          text: `0 / ${quotaLimit} free chats left`,
-          className: "border-rose-500/40 bg-rose-500/10 text-rose-300",
-        }
-      : {
-          text:
-            quotaRemaining !== null
-              ? `${quotaRemaining} / ${quotaLimit} free chats left`
-              : `— / ${quotaLimit} free chats left`,
-          className: "border-zinc-700 bg-zinc-800/80 text-zinc-300",
-        };
+  const handleSubmit = (event: FormEvent) => {
+    event.preventDefault();
+    void sendMessage(input);
+  };
 
   return (
-    <section className="flex h-full min-h-[520px] flex-col rounded-lg border border-zinc-800 bg-zinc-900/60 overflow-hidden">
-      {/* Top bar */}
-      <div className="flex items-center gap-2 border-b border-zinc-800 bg-zinc-900 px-3 py-2">
-        <span className="text-xs font-semibold text-zinc-200">
-          Course Tutor
-        </span>
-        <span
-          className={`ml-auto rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${quotaBadge.className}`}
-        >
-          {quotaBadge.text}
-        </span>
-        <button
-          type="button"
-          onClick={openByokModal}
-          className="rounded-md border border-zinc-700 bg-zinc-800 px-2.5 py-1 text-xs font-medium text-zinc-200 transition-colors hover:bg-zinc-700"
-        >
-          API Key
-        </button>
-      </div>
+    <section className="flex h-full min-h-[420px] flex-col overflow-hidden rounded-lg border border-zinc-800 bg-zinc-900/60 lg:min-h-0">
+      {/* Compact control bar */}
+      <div className="flex h-9 shrink-0 items-center gap-2 border-b border-zinc-800 bg-zinc-900 px-2.5 text-xs">
+        <span className="shrink-0 font-semibold text-zinc-200">Tutor</span>
 
-      {/* Scope & editor context controls */}
-      <div className="flex flex-wrap items-center gap-3 border-b border-zinc-800 bg-zinc-900/40 px-3 py-2 text-xs">
-        <div className="inline-flex rounded-md border border-zinc-800 bg-zinc-950 p-0.5">
+        <div className="inline-flex shrink-0 rounded border border-zinc-800 bg-zinc-950 p-0.5">
           <button
             type="button"
             onClick={() => setScope("all")}
-            className={`rounded px-2 py-1 text-[11px] font-medium transition-colors ${
+            className={`rounded px-2 py-0.5 text-[11px] font-medium transition-colors ${
               scope === "all"
                 ? "bg-zinc-800 text-zinc-100"
                 : "text-zinc-400 hover:text-zinc-200"
             }`}
           >
-            Both Videos
+            Both
           </button>
           <button
             type="button"
             onClick={() => setScope("current")}
-            className={`rounded px-2 py-1 text-[11px] font-medium transition-colors ${
+            className={`rounded px-2 py-0.5 text-[11px] font-medium transition-colors ${
               scope === "current"
                 ? "bg-zinc-800 text-zinc-100"
                 : "text-zinc-400 hover:text-zinc-200"
             }`}
           >
-            Current Video
+            Current
           </button>
         </div>
 
-        <label className="flex cursor-pointer items-center gap-1.5 text-[11px] text-zinc-400 select-none">
+        <label className="ml-auto flex cursor-pointer items-center gap-1.5 whitespace-nowrap text-[11px] text-zinc-400 select-none">
           <input
             type="checkbox"
             checked={includeEditorContext}
             onChange={(e) => setIncludeEditorContext(e.target.checked)}
             className="h-3.5 w-3.5 rounded border-zinc-700 bg-zinc-950 accent-sky-500"
           />
-          Include editor code &amp; output
+          <span>Editor context</span>
         </label>
       </div>
 
-      {/* Message list */}
-      <div className="flex-1 space-y-3 overflow-y-auto p-3">
+      {/* Scrollable message list */}
+      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
         {messages.length === 0 && (
-          <div className="rounded-lg border border-dashed border-zinc-800 bg-zinc-950/40 p-4 text-xs text-zinc-400">
-            <p className="mb-1.5 font-medium text-zinc-300">
-              Ask anything about the two Python courses.
-            </p>
-            <p className="text-zinc-500">
-              Try: &ldquo;How do dictionaries work in Python?&rdquo;, &ldquo;Explain inheritance with classes&rdquo;, or run code and ask why you hit an error.
-            </p>
+          <div className="flex h-full flex-col justify-center gap-3 rounded-lg border border-dashed border-zinc-800 bg-zinc-950/40 p-4 text-xs text-zinc-400">
+            <div>
+              <p className="font-medium text-zinc-200">
+                Ask anything about both Python courses
+              </p>
+              <p className="mt-1 text-[11px] text-zinc-500">
+                Get grounded answers with clickable timestamps, or run code on
+                the left and ask why you hit an error.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {STARTER_CHIPS.map((prompt) => (
+                <button
+                  key={prompt}
+                  type="button"
+                  onClick={() => void sendMessage(prompt)}
+                  disabled={sending}
+                  className="rounded-full border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-[11px] font-medium text-zinc-200 transition-colors hover:border-sky-500/60 hover:bg-sky-500/10 hover:text-sky-200 disabled:opacity-50"
+                >
+                  {prompt}
+                </button>
+              ))}
+            </div>
           </div>
         )}
 
@@ -318,7 +279,7 @@ export function ChatPane({
             }`}
           >
             <div
-              className={`max-w-[92%] rounded-lg px-3 py-2 text-xs leading-relaxed whitespace-pre-wrap ${
+              className={`max-w-[92%] whitespace-pre-wrap rounded-lg px-3 py-2 text-xs leading-relaxed ${
                 msg.role === "user"
                   ? "bg-sky-600/90 text-white"
                   : msg.isError
@@ -331,7 +292,7 @@ export function ChatPane({
                 <div className="mt-2">
                   <button
                     type="button"
-                    onClick={openByokModal}
+                    onClick={onOpenByok}
                     className="rounded bg-zinc-100 px-2.5 py-1 text-[11px] font-medium text-zinc-950 hover:bg-white"
                   >
                     Open API Key Settings
@@ -480,10 +441,10 @@ export function ChatPane({
         <div ref={listEndRef} />
       </div>
 
-      {/* Input form */}
+      {/* Pinned bottom composer */}
       <form
         onSubmit={handleSubmit}
-        className="flex items-center gap-2 border-t border-zinc-800 bg-zinc-900 p-2.5"
+        className="flex shrink-0 items-center gap-2 border-t border-zinc-800 bg-zinc-900 p-2"
       >
         <input
           type="text"
@@ -491,25 +452,16 @@ export function ChatPane({
           onChange={(e) => setInput(e.target.value)}
           placeholder="Ask about Python or your editor code..."
           disabled={sending}
-          className="flex-1 rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-xs text-zinc-100 placeholder-zinc-500 outline-none focus:border-sky-500 disabled:opacity-50"
+          className="flex-1 rounded-md border border-zinc-700 bg-zinc-950 px-3 py-1.5 text-xs text-zinc-100 placeholder-zinc-500 outline-none focus:border-sky-500 disabled:opacity-50"
         />
         <button
           type="submit"
           disabled={sending || !input.trim()}
-          className="rounded-md bg-sky-600 px-3.5 py-2 text-xs font-medium text-white transition-colors hover:bg-sky-500 disabled:cursor-not-allowed disabled:opacity-50"
+          className="rounded-md bg-sky-600 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-sky-500 disabled:cursor-not-allowed disabled:opacity-50"
         >
           Send
         </button>
       </form>
-
-      <ByokModal
-        key={byokMountKey}
-        open={byokOpen}
-        initialSettings={byok}
-        onClose={() => setByokOpen(false)}
-        onSave={(settings) => setByok(settings)}
-        onForget={() => setByok(null)}
-      />
     </section>
   );
 }

@@ -28,11 +28,13 @@ export interface CourseItem {
 
 export interface VideoPaneHandle {
   jumpTo: (videoId: string, startSec: number) => void;
+  switchCourse: (videoId: string) => void;
 }
 
 interface VideoPaneProps {
   activeVideoId: string;
   onActiveVideoChange: (videoId: string) => void;
+  onActiveChapterChange?: (startSec: number) => void;
 }
 
 interface YTPlayer {
@@ -40,6 +42,8 @@ interface YTPlayer {
   playVideo: () => void;
   loadVideoById: (options: { videoId: string; startSeconds?: number }) => void;
   cueVideoById: (options: { videoId: string; startSeconds?: number }) => void;
+  getCurrentTime?: () => number;
+  getDuration?: () => number;
   getIframe?: () => HTMLIFrameElement;
   destroy: () => void;
 }
@@ -52,9 +56,18 @@ interface YTNamespace {
       playerVars?: Record<string, number | string>;
       events?: {
         onReady?: (event: { target: YTPlayer }) => void;
+        onStateChange?: (event: { target: YTPlayer; data: number }) => void;
       };
     }
   ) => YTPlayer;
+  PlayerState?: {
+    UNSTARTED: number;
+    ENDED: number;
+    PLAYING: number;
+    PAUSED: number;
+    BUFFERING: number;
+    CUED: number;
+  };
 }
 
 declare global {
@@ -64,9 +77,15 @@ declare global {
   }
 }
 
+type FocusOverlayMode = "none" | "paused" | "ended";
+
+const YT_STATE_ENDED = 0;
+const YT_STATE_PLAYING = 1;
+const YT_STATE_PAUSED = 2;
+
 const courses = coursesRaw as CourseItem[];
 
-function formatTimestamp(seconds: number): string {
+function formatMmSs(seconds: number): string {
   const total = Math.max(0, Math.floor(seconds));
   const hrs = Math.floor(total / 3600);
   const mins = Math.floor((total % 3600) / 60);
@@ -77,26 +96,37 @@ function formatTimestamp(seconds: number): string {
   return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
 }
 
-function formatMmSs(seconds: number): string {
-  const total = Math.max(0, Math.floor(seconds));
-  const mins = Math.floor(total / 60);
-  const secs = total % 60;
-  return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+function getShortChannel(channel: string): string {
+  return channel.replace(/\.org$/i, "");
+}
+
+function findChapterForTime(course: CourseItem | undefined, sec: number): CourseChapter | undefined {
+  if (!course || course.chapters.length === 0) return undefined;
+  let matched = course.chapters[0];
+  for (const ch of course.chapters) {
+    if (sec >= ch.start_time) matched = ch;
+  }
+  return matched;
 }
 
 export const VideoPane = forwardRef<VideoPaneHandle, VideoPaneProps>(
-  function VideoPane({ activeVideoId, onActiveVideoChange }, ref) {
+  function VideoPane(
+    { activeVideoId, onActiveVideoChange, onActiveChapterChange },
+    ref
+  ) {
     const mountRef = useRef<HTMLDivElement | null>(null);
     const playerRef = useRef<YTPlayer | null>(null);
     const playerReadyRef = useRef(false);
     const activeVideoIdRef = useRef<string>(activeVideoId);
     const currentLoadedIdRef = useRef<string>(activeVideoId);
-    const pendingJumpRef = useRef<{ videoId: string; startSec: number } | null>(
-      null
-    );
+    const pendingJumpRef = useRef<{
+      videoId: string;
+      startSec: number;
+      autoplay: boolean;
+    } | null>(null);
 
-    const [activeChapterStart, setActiveChapterStart] = useState<number>(0);
     const [lastJumpSec, setLastJumpSec] = useState<number>(0);
+    const [overlayMode, setOverlayMode] = useState<FocusOverlayMode>("none");
 
     useEffect(() => {
       activeVideoIdRef.current = activeVideoId;
@@ -105,6 +135,25 @@ export const VideoPane = forwardRef<VideoPaneHandle, VideoPaneProps>(
     const activeCourse = useMemo(
       () => courses.find((c) => c.id === activeVideoId) ?? courses[0],
       [activeVideoId]
+    );
+
+    const otherCourse = useMemo(
+      () => courses.find((c) => c.id !== activeCourse?.id) ?? courses[0],
+      [activeCourse]
+    );
+
+    const currentChapter = useMemo(
+      () => findChapterForTime(activeCourse, lastJumpSec),
+      [activeCourse, lastJumpSec]
+    );
+
+    const syncChapter = useCallback(
+      (videoId: string, sec: number) => {
+        const course = courses.find((c) => c.id === videoId);
+        const chapter = findChapterForTime(course, sec);
+        onActiveChapterChange?.(chapter?.start_time ?? 0);
+      },
+      [onActiveChapterChange]
     );
 
     const executeJump = useCallback(
@@ -116,18 +165,17 @@ export const VideoPane = forwardRef<VideoPaneHandle, VideoPaneProps>(
           onActiveVideoChange(videoId);
         }
 
-        if (targetCourse) {
-          let matchedStart = 0;
-          for (const ch of targetCourse.chapters) {
-            if (clampedSec >= ch.start_time) matchedStart = ch.start_time;
-          }
-          setActiveChapterStart(matchedStart);
-        }
+        syncChapter(videoId, clampedSec);
         setLastJumpSec(clampedSec);
+        setOverlayMode("none");
 
         const player = playerRef.current;
         if (!player || !playerReadyRef.current) {
-          pendingJumpRef.current = { videoId, startSec: clampedSec };
+          pendingJumpRef.current = {
+            videoId,
+            startSec: clampedSec,
+            autoplay: true,
+          };
           return;
         }
 
@@ -139,15 +187,37 @@ export const VideoPane = forwardRef<VideoPaneHandle, VideoPaneProps>(
           player.loadVideoById({ videoId, startSeconds: clampedSec });
         }
       },
-      [onActiveVideoChange]
+      [onActiveVideoChange, syncChapter]
+    );
+
+    const executeSwitchCourse = useCallback(
+      (videoId: string) => {
+        if (videoId === activeVideoIdRef.current) return;
+        activeVideoIdRef.current = videoId;
+        onActiveVideoChange(videoId);
+        syncChapter(videoId, 0);
+        setLastJumpSec(0);
+        setOverlayMode("none");
+
+        const player = playerRef.current;
+        if (!player || !playerReadyRef.current) {
+          currentLoadedIdRef.current = videoId;
+          pendingJumpRef.current = { videoId, startSec: 0, autoplay: false };
+          return;
+        }
+        currentLoadedIdRef.current = videoId;
+        player.cueVideoById({ videoId, startSeconds: 0 });
+      },
+      [onActiveVideoChange, syncChapter]
     );
 
     useImperativeHandle(
       ref,
       () => ({
         jumpTo: executeJump,
+        switchCourse: executeSwitchCourse,
       }),
-      [executeJump]
+      [executeJump, executeSwitchCourse]
     );
 
     // Mount YT.Player strictly ONCE (empty dependency array).
@@ -177,6 +247,7 @@ export const VideoPane = forwardRef<VideoPaneHandle, VideoPaneProps>(
           playerVars: {
             autoplay: 0,
             rel: 0,
+            iv_load_policy: 3,
             playsinline: 1,
             origin: window.location.origin,
           },
@@ -189,16 +260,43 @@ export const VideoPane = forwardRef<VideoPaneHandle, VideoPaneProps>(
               const pending = pendingJumpRef.current;
               if (pending) {
                 pendingJumpRef.current = null;
-                if (currentLoadedIdRef.current === pending.videoId) {
-                  event.target.seekTo(pending.startSec, true);
-                  event.target.playVideo();
+                if (pending.autoplay) {
+                  if (currentLoadedIdRef.current === pending.videoId) {
+                    event.target.seekTo(pending.startSec, true);
+                    event.target.playVideo();
+                  } else {
+                    currentLoadedIdRef.current = pending.videoId;
+                    event.target.loadVideoById({
+                      videoId: pending.videoId,
+                      startSeconds: Math.floor(pending.startSec),
+                    });
+                  }
                 } else {
                   currentLoadedIdRef.current = pending.videoId;
-                  event.target.loadVideoById({
+                  event.target.cueVideoById({
                     videoId: pending.videoId,
                     startSeconds: Math.floor(pending.startSec),
                   });
                 }
+              }
+            },
+            onStateChange: (event) => {
+              if (cancelled) return;
+              const state = event.data;
+              const endedState = window.YT?.PlayerState?.ENDED ?? YT_STATE_ENDED;
+              const playingState =
+                window.YT?.PlayerState?.PLAYING ?? YT_STATE_PLAYING;
+              const pausedState =
+                window.YT?.PlayerState?.PAUSED ?? YT_STATE_PAUSED;
+
+              if (state === playingState) {
+                setOverlayMode("none");
+              } else if (state === pausedState) {
+                const current = Math.floor(event.target.getCurrentTime?.() ?? 0);
+                setLastJumpSec(current);
+                setOverlayMode("paused");
+              } else if (state === endedState) {
+                setOverlayMode("ended");
               }
             },
           },
@@ -238,96 +336,152 @@ export const VideoPane = forwardRef<VideoPaneHandle, VideoPaneProps>(
       };
     }, []);
 
-    const handleTabClick = (courseId: string) => {
-      if (courseId === activeVideoIdRef.current) return;
-      activeVideoIdRef.current = courseId;
-      onActiveVideoChange(courseId);
-      setActiveChapterStart(0);
-      setLastJumpSec(0);
+    const handleResume = () => {
+      setOverlayMode("none");
+      playerRef.current?.playVideo();
+    };
 
+    const handleSkip = (deltaSec: number) => {
       const player = playerRef.current;
-      if (!player || !playerReadyRef.current) {
-        currentLoadedIdRef.current = courseId;
-        pendingJumpRef.current = { videoId: courseId, startSec: 0 };
-        return;
-      }
-      currentLoadedIdRef.current = courseId;
-      player.cueVideoById({ videoId: courseId, startSeconds: 0 });
+      if (!player) return;
+      const now = player.getCurrentTime?.() ?? lastJumpSec;
+      const duration = player.getDuration?.() ?? 0;
+      const maxTime = duration > 0 ? duration : Number.POSITIVE_INFINITY;
+      const target = Math.max(0, Math.min(maxTime, Math.floor(now + deltaSec)));
+      setLastJumpSec(target);
+      syncChapter(activeVideoIdRef.current, target);
+      setOverlayMode("none");
+      player.seekTo(target, true);
+      player.playVideo();
+    };
+
+    const handleReplay = () => {
+      setLastJumpSec(0);
+      syncChapter(activeVideoIdRef.current, 0);
+      setOverlayMode("none");
+      playerRef.current?.seekTo(0, true);
+      playerRef.current?.playVideo();
+    };
+
+    const handleWatchOtherCourse = () => {
+      if (!otherCourse) return;
+      executeJump(otherCourse.id, 0);
     };
 
     const fallbackHref = `https://youtu.be/${activeCourse?.id ?? activeVideoId}?t=${lastJumpSec}`;
 
     return (
-      <section className="flex flex-col rounded-lg border border-zinc-800 bg-zinc-900/60 overflow-hidden">
-        {/* Course selector tabs + YouTube fallback link */}
-        <div className="flex items-center gap-1 border-b border-zinc-800 bg-zinc-900 px-2 py-2 overflow-x-auto">
-          {courses.map((course) => {
-            const isActive = course.id === activeCourse?.id;
-            return (
-              <button
-                key={course.id}
-                type="button"
-                onClick={() => handleTabClick(course.id)}
-                className={`shrink-0 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
-                  isActive
-                    ? "bg-zinc-100 text-zinc-950"
-                    : "text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
-                }`}
-                title={course.title}
-              >
-                {course.channel}
-              </button>
-            );
-          })}
+      <section className="flex h-full min-h-0 flex-col overflow-hidden rounded-lg border border-zinc-800 bg-zinc-900/60">
+        {/* YouTube IFrame + Distraction-Free Focus Overlay */}
+        <div className="relative aspect-video w-full min-h-0 flex-1 bg-black lg:aspect-auto">
+          <div ref={mountRef} className="h-full w-full" />
+
+          {overlayMode === "paused" && (
+            <div
+              className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-zinc-950/82 p-4 backdrop-blur-sm"
+              role="region"
+              aria-label="Video paused controls"
+            >
+              <div className="text-center">
+                <p className="text-[11px] font-medium uppercase tracking-wider text-zinc-400">
+                  Paused • {getShortChannel(activeCourse?.channel ?? "")}
+                </p>
+                {currentChapter && (
+                  <p className="mt-0.5 max-w-md truncate text-xs font-medium text-zinc-200">
+                    {currentChapter.title}
+                  </p>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleResume}
+                  className="rounded-md bg-sky-600 px-4 py-1.5 text-xs font-semibold text-white shadow transition-colors hover:bg-sky-500"
+                >
+                  Resume
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSkip(-10)}
+                  className="rounded-md border border-zinc-700 bg-zinc-900/90 px-3 py-1.5 text-xs font-medium text-zinc-200 transition-colors hover:bg-zinc-800 hover:text-white"
+                >
+                  -10s
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSkip(10)}
+                  className="rounded-md border border-zinc-700 bg-zinc-900/90 px-3 py-1.5 text-xs font-medium text-zinc-200 transition-colors hover:bg-zinc-800 hover:text-white"
+                >
+                  +10s
+                </button>
+                {otherCourse && otherCourse.id !== activeCourse?.id && (
+                  <button
+                    type="button"
+                    onClick={handleWatchOtherCourse}
+                    className="rounded-md border border-zinc-700 bg-zinc-900/90 px-3 py-1.5 text-xs font-medium text-zinc-200 transition-colors hover:bg-zinc-800 hover:text-white"
+                  >
+                    Switch to {getShortChannel(otherCourse.channel)}
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
+          {overlayMode === "ended" && (
+            <div
+              className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-zinc-950/94 p-4 backdrop-blur-sm"
+              role="region"
+              aria-label="Video completed controls"
+            >
+              <div className="text-center">
+                <p className="text-[11px] font-medium uppercase tracking-wider text-emerald-400">
+                  Course Complete
+                </p>
+                <p className="mt-1 max-w-md truncate text-sm font-semibold text-zinc-100">
+                  {activeCourse?.title}
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={handleReplay}
+                  className="rounded-md bg-sky-600 px-4 py-1.5 text-xs font-semibold text-white shadow transition-colors hover:bg-sky-500"
+                >
+                  Replay
+                </button>
+                {otherCourse && otherCourse.id !== activeCourse?.id && (
+                  <button
+                    type="button"
+                    onClick={handleWatchOtherCourse}
+                    className="rounded-md border border-zinc-700 bg-zinc-900 px-4 py-1.5 text-xs font-medium text-zinc-100 transition-colors hover:bg-zinc-800"
+                  >
+                    Watch {getShortChannel(otherCourse.channel)}
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Thin 28px bar with fallback YouTube link */}
+        <div className="flex h-7 shrink-0 items-center gap-2 border-t border-zinc-800 bg-zinc-900 px-2.5 text-[11px]">
+          <span className="truncate text-zinc-400">
+            <span className="font-medium text-zinc-200">
+              {getShortChannel(activeCourse?.channel ?? "")}
+            </span>
+            {currentChapter ? ` • ${currentChapter.title}` : ""}
+          </span>
           <a
             href={fallbackHref}
             target="_blank"
             rel="noopener noreferrer"
-            className="ml-auto shrink-0 rounded border border-zinc-700 px-2 py-1 text-[11px] text-zinc-300 transition-colors hover:bg-zinc-800 hover:text-white"
+            className="ml-auto shrink-0 rounded px-1.5 py-0.5 text-[11px] text-zinc-300 transition-colors hover:bg-zinc-800 hover:text-white"
             title="Open current position directly on YouTube"
           >
             Open at {formatMmSs(lastJumpSec)} ↗
           </a>
-        </div>
-
-        {/* YouTube IFrame container */}
-        <div className="relative aspect-video w-full bg-black">
-          <div ref={mountRef} className="h-full w-full" />
-        </div>
-
-        {/* Chapter list */}
-        <div className="border-t border-zinc-800">
-          <div className="flex items-center justify-between px-3 py-1.5 text-[11px] font-medium uppercase tracking-wide text-zinc-400 bg-zinc-900/80 border-b border-zinc-800/80">
-            <span>Chapters</span>
-            <span>{activeCourse?.chapters.length ?? 0} sections</span>
-          </div>
-          <div className="max-h-40 overflow-y-auto divide-y divide-zinc-800/60">
-            {activeCourse?.chapters.map((chapter) => {
-              const isSelected = activeChapterStart === chapter.start_time;
-              return (
-                <button
-                  key={`${activeCourse.id}-${chapter.start_time}-${chapter.title}`}
-                  type="button"
-                  onClick={() => executeJump(activeCourse.id, chapter.start_time)}
-                  className={`flex w-full items-center gap-2.5 px-3 py-1.5 text-left text-xs transition-colors ${
-                    isSelected
-                      ? "bg-sky-500/15 text-sky-200"
-                      : "text-zinc-300 hover:bg-zinc-800/70"
-                  }`}
-                >
-                  <span className="w-14 shrink-0 font-mono text-[11px] text-zinc-400">
-                    {formatTimestamp(chapter.start_time)}
-                  </span>
-                  <span className="truncate">{chapter.title}</span>
-                  {!chapter.browser_runnable && (
-                    <span className="ml-auto shrink-0 rounded border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-medium text-amber-300">
-                      Local IDE
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
         </div>
       </section>
     );
