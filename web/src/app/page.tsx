@@ -1,13 +1,25 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 import {
   ByokModal,
   loadByokSettings,
   type ByokSettings,
 } from "@/components/ByokModal";
 import { ChatPane } from "@/components/ChatPane";
-import { CompilerPane, type EditorSnapshot } from "@/components/CompilerPane";
+import {
+  CompilerPane,
+  type CompilerPaneHandle,
+  type EditorSnapshot,
+} from "@/components/CompilerPane";
 import {
   VideoPane,
   type CourseItem,
@@ -17,6 +29,19 @@ import coursesRaw from "@/data/courses.json";
 
 const courses = coursesRaw as CourseItem[];
 const DEFAULT_VIDEO_ID = "rfscVS0vtbw";
+
+const SPLIT_LEFT_KEY = "ison_split_left_pct_v1";
+const SPLIT_VIDEO_KEY = "ison_split_video_pct_v1";
+const DEFAULT_LEFT_PCT = 58;
+const DEFAULT_VIDEO_PCT = 48;
+const MIN_LEFT_PCT = 35;
+const MAX_LEFT_PCT = 75;
+const MIN_VIDEO_PCT = 30;
+const MAX_VIDEO_PCT = 70;
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
+}
 
 function formatChapterTimestamp(seconds: number): string {
   const total = Math.max(0, Math.floor(seconds));
@@ -35,9 +60,20 @@ function getShortChannel(channel: string): string {
 
 export default function HomePage() {
   const videoRef = useRef<VideoPaneHandle | null>(null);
+  const compilerRef = useRef<CompilerPaneHandle | null>(null);
+  const workspaceRef = useRef<HTMLElement | null>(null);
+  const leftColRef = useRef<HTMLDivElement | null>(null);
+
   const [activeVideoId, setActiveVideoId] = useState(DEFAULT_VIDEO_ID);
   const [activeChapterStart, setActiveChapterStart] = useState(0);
   const [chaptersOpen, setChaptersOpen] = useState(false);
+  const [focusMode, setFocusMode] = useState(false);
+
+  const [leftPct, setLeftPct] = useState(DEFAULT_LEFT_PCT);
+  const [videoPct, setVideoPct] = useState(DEFAULT_VIDEO_PCT);
+  const [dragging, setDragging] = useState<"horizontal" | "vertical" | null>(
+    null
+  );
 
   const [editorContext, setEditorContext] = useState<EditorSnapshot>({
     code: "",
@@ -62,8 +98,26 @@ export default function HomePage() {
   useEffect(() => {
     let active = true;
     const stored = loadByokSettings();
+    let savedLeft: number | null = null;
+    let savedVideo: number | null = null;
+    try {
+      const rawLeft = Number(window.localStorage.getItem(SPLIT_LEFT_KEY));
+      const rawVideo = Number(window.localStorage.getItem(SPLIT_VIDEO_KEY));
+      if (Number.isFinite(rawLeft) && rawLeft > 0) {
+        savedLeft = clamp(rawLeft, MIN_LEFT_PCT, MAX_LEFT_PCT);
+      }
+      if (Number.isFinite(rawVideo) && rawVideo > 0) {
+        savedVideo = clamp(rawVideo, MIN_VIDEO_PCT, MAX_VIDEO_PCT);
+      }
+    } catch {
+      // Ignore storage access errors.
+    }
+
     Promise.resolve().then(() => {
-      if (active && stored) setByok(stored);
+      if (!active) return;
+      if (stored) setByok(stored);
+      if (savedLeft !== null) setLeftPct(savedLeft);
+      if (savedVideo !== null) setVideoPct(savedVideo);
     });
 
     fetch("/api/quota")
@@ -104,6 +158,10 @@ export default function HomePage() {
     videoRef.current?.switchCourse(videoId);
   }, []);
 
+  const handleLoadCode = useCallback((snippet: string) => {
+    compilerRef.current?.setCode(snippet);
+  }, []);
+
   const handleOpenByok = useCallback(() => {
     setByokMountKey((k) => k + 1);
     setByokOpen(true);
@@ -112,6 +170,88 @@ export default function HomePage() {
   const handleQuotaExhausted = useCallback(() => {
     setQuotaRemaining(0);
   }, []);
+
+  const persistSplit = (key: string, value: number) => {
+    try {
+      window.localStorage.setItem(key, String(Math.round(value * 10) / 10));
+    } catch {
+      // Ignore storage access errors.
+    }
+  };
+
+  const handleHorizontalPointerDown = (
+    event: ReactPointerEvent<HTMLDivElement>
+  ) => {
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    setDragging("horizontal");
+  };
+
+  const handleHorizontalPointerMove = (
+    event: ReactPointerEvent<HTMLDivElement>
+  ) => {
+    if (dragging !== "horizontal" || !workspaceRef.current) return;
+    const rect = workspaceRef.current.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const nextPct = clamp(
+      ((event.clientX - rect.left) / rect.width) * 100,
+      MIN_LEFT_PCT,
+      MAX_LEFT_PCT
+    );
+    setLeftPct(nextPct);
+  };
+
+  const handleHorizontalPointerEnd = (
+    event: ReactPointerEvent<HTMLDivElement>
+  ) => {
+    if (dragging !== "horizontal") return;
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+    setDragging(null);
+    persistSplit(SPLIT_LEFT_KEY, leftPct);
+  };
+
+  const handleVerticalPointerDown = (
+    event: ReactPointerEvent<HTMLDivElement>
+  ) => {
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    setDragging("vertical");
+  };
+
+  const handleVerticalPointerMove = (
+    event: ReactPointerEvent<HTMLDivElement>
+  ) => {
+    if (dragging !== "vertical" || !leftColRef.current) return;
+    const rect = leftColRef.current.getBoundingClientRect();
+    if (rect.height <= 0) return;
+    const nextPct = clamp(
+      ((event.clientY - rect.top) / rect.height) * 100,
+      MIN_VIDEO_PCT,
+      MAX_VIDEO_PCT
+    );
+    setVideoPct(nextPct);
+  };
+
+  const handleVerticalPointerEnd = (
+    event: ReactPointerEvent<HTMLDivElement>
+  ) => {
+    if (dragging !== "vertical") return;
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+    setDragging(null);
+    persistSplit(SPLIT_VIDEO_KEY, videoPct);
+  };
+
+  const workspaceStyle = {
+    "--left-pct": `${leftPct}%`,
+  } as CSSProperties;
+
+  const leftColStyle = {
+    "--video-pct": `${videoPct}%`,
+  } as CSSProperties;
 
   const quotaBadge = byok
     ? {
@@ -133,7 +273,15 @@ export default function HomePage() {
         };
 
   return (
-    <div className="flex min-h-screen flex-col bg-zinc-950 text-zinc-100 lg:h-screen lg:overflow-hidden">
+    <div
+      className={`flex min-h-screen flex-col bg-zinc-950 text-zinc-100 lg:h-screen lg:overflow-hidden ${
+        dragging === "horizontal"
+          ? "cursor-col-resize select-none"
+          : dragging === "vertical"
+            ? "cursor-row-resize select-none"
+            : ""
+      }`}
+    >
       {/* Compact 48px top header */}
       <header className="relative z-30 flex min-h-12 shrink-0 flex-wrap items-center gap-2 border-b border-zinc-800 bg-zinc-900/95 px-3 py-1.5 lg:h-12 lg:flex-nowrap lg:py-0">
         {/* Brand */}
@@ -191,8 +339,26 @@ export default function HomePage() {
           </span>
         </button>
 
-        {/* Right controls: Quota + API Key + GitHub */}
+        {/* Right controls: Focus + Quota + API Key + GitHub */}
         <div className="ml-auto flex shrink-0 items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setFocusMode((prev) => !prev)}
+            aria-pressed={focusMode}
+            title={
+              focusMode
+                ? "Show Tutor chat pane"
+                : "Collapse Tutor chat pane for full-width Video + Editor"
+            }
+            className={`hidden whitespace-nowrap rounded-md border px-2.5 py-1 text-xs font-medium transition-colors lg:inline-flex ${
+              focusMode
+                ? "border-sky-500/50 bg-sky-500/15 text-sky-200 hover:bg-sky-500/25"
+                : "border-zinc-700 bg-zinc-800/70 text-zinc-200 hover:bg-zinc-800 hover:text-white"
+            }`}
+          >
+            {focusMode ? "Exit Focus" : "Focus"}
+          </button>
+
           <span
             className={`whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${quotaBadge.className}`}
             title={
@@ -288,30 +454,103 @@ export default function HomePage() {
         </div>
       )}
 
-      {/* Main Single-Viewport Workspace */}
-      <main className="grid flex-1 grid-cols-1 gap-2 p-2 lg:min-h-0 lg:grid-cols-[minmax(0,58fr)_minmax(0,42fr)] lg:overflow-hidden">
-        {/* Left Column: Video (~48%) + Python Workbench (~52%) */}
-        <div className="flex min-h-0 flex-col gap-2 lg:h-full lg:overflow-hidden">
-          <div className="flex min-h-0 flex-col lg:flex-[48] lg:overflow-hidden">
+      {/* Main Single-Viewport Resizable Workspace */}
+      <main
+        ref={workspaceRef}
+        style={workspaceStyle}
+        className={`grid flex-1 grid-cols-1 gap-2 p-2 lg:min-h-0 lg:gap-0 lg:overflow-hidden ${
+          focusMode
+            ? "lg:grid-cols-1"
+            : "lg:grid-cols-[minmax(0,var(--left-pct))_8px_minmax(0,1fr)]"
+        }`}
+      >
+        {/* Left Column: Video + Vertical Handle + Python Workbench */}
+        <div
+          ref={leftColRef}
+          style={leftColStyle}
+          className="grid min-h-0 grid-cols-1 gap-2 lg:h-full lg:grid-rows-[minmax(0,var(--video-pct))_8px_minmax(0,1fr)] lg:gap-0 lg:overflow-hidden"
+        >
+          <div className="flex min-h-0 flex-col lg:overflow-hidden">
             <VideoPane
               ref={videoRef}
               activeVideoId={activeVideoId}
               onActiveVideoChange={setActiveVideoId}
               onActiveChapterChange={setActiveChapterStart}
+              disablePointerEvents={dragging !== null}
             />
           </div>
-          <div className="flex min-h-0 flex-col lg:flex-[52] lg:overflow-hidden">
-            <CompilerPane onContextChange={setEditorContext} />
+
+          {/* Vertical Resize Handle (desktop only) */}
+          <div
+            role="separator"
+            aria-orientation="horizontal"
+            aria-label="Resize video and editor panes"
+            tabIndex={0}
+            onPointerDown={handleVerticalPointerDown}
+            onPointerMove={handleVerticalPointerMove}
+            onPointerUp={handleVerticalPointerEnd}
+            onPointerCancel={handleVerticalPointerEnd}
+            onDoubleClick={() => {
+              setVideoPct(DEFAULT_VIDEO_PCT);
+              persistSplit(SPLIT_VIDEO_KEY, DEFAULT_VIDEO_PCT);
+            }}
+            className="group hidden cursor-row-resize items-center justify-center lg:flex"
+            title="Drag to resize Video / Editor (double-click to reset)"
+          >
+            <div
+              className={`h-1 w-12 rounded-full transition-colors ${
+                dragging === "vertical"
+                  ? "bg-sky-500"
+                  : "bg-zinc-800 group-hover:bg-sky-500/70"
+              }`}
+            />
+          </div>
+
+          <div className="flex min-h-0 flex-col lg:overflow-hidden">
+            <CompilerPane ref={compilerRef} onContextChange={setEditorContext} />
           </div>
         </div>
 
-        {/* Right Column: Full-height Chat */}
-        <div className="flex min-h-0 flex-col lg:h-full lg:overflow-hidden">
+        {/* Horizontal Resize Handle (desktop only, hidden in Focus mode) */}
+        {!focusMode && (
+          <div
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="Resize left workspace and chat pane"
+            tabIndex={0}
+            onPointerDown={handleHorizontalPointerDown}
+            onPointerMove={handleHorizontalPointerMove}
+            onPointerUp={handleHorizontalPointerEnd}
+            onPointerCancel={handleHorizontalPointerEnd}
+            onDoubleClick={() => {
+              setLeftPct(DEFAULT_LEFT_PCT);
+              persistSplit(SPLIT_LEFT_KEY, DEFAULT_LEFT_PCT);
+            }}
+            className="group hidden cursor-col-resize items-center justify-center lg:flex"
+            title="Drag to resize Workspace / Chat (double-click to reset)"
+          >
+            <div
+              className={`h-12 w-1 rounded-full transition-colors ${
+                dragging === "horizontal"
+                  ? "bg-sky-500"
+                  : "bg-zinc-800 group-hover:bg-sky-500/70"
+              }`}
+            />
+          </div>
+        )}
+
+        {/* Right Column: Full-height Chat (hidden on desktop when Focus mode is active) */}
+        <div
+          className={`flex min-h-0 flex-col lg:h-full lg:overflow-hidden ${
+            focusMode ? "lg:hidden" : ""
+          }`}
+        >
           <ChatPane
             activeVideoId={activeVideoId}
             editorContext={editorContext}
             byok={byok}
             onJumpTo={handleJumpTo}
+            onLoadCode={handleLoadCode}
             onOpenByok={handleOpenByok}
             onQuotaRemainingChange={setQuotaRemaining}
             onQuotaExhausted={handleQuotaExhausted}

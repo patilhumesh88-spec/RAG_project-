@@ -20,8 +20,10 @@ flowchart LR
 
 ## Key Features
 - **Cross-video hybrid RAG:** Searches `PythonCourseChunk` (`alpha: 0.5`, weighted `chapter_title` + `text`) across both courses in parallel and groups timestamps side-by-side (`freeCodeCamp` vs `codebasics`) whenever both instructors cover a topic.
-- **Grounded timestamp citations:** Every citation is strictly post-validated against retrieved Weaviate chunks and jumps the YouTube player directly (with an `Open at MM:SS ↗` fallback link).
-- **In-browser Python sandbox:** Runs Pyodide (`v0.27.5`) inside a lazy-loaded Web Worker with `stdin`/`stdout`/`stderr` capture and a 5-second infinite-loop watchdog.
+- **Grounded timestamp citations:** Every citation is strictly post-validated against retrieved Weaviate chunks and jumps the distraction-free YouTube player directly (with custom pause/end overlays and an `Open at MM:SS ↗` fallback link).
+- **Single-viewport IDE workspace:** Resizable split panes (persisted in `localStorage`), slide-over **Chapters** drawer, and a header **Focus Mode** toggle that collapses chat for full-width video + coding.
+- **CodeMirror 6 Python editor & Pyodide sandbox:** Syntax-highlighted Python editor (`oneDark` theme, line numbers, 4-space Tab, `Ctrl/Cmd+Enter` to run) paired with a tabbed **Output / Input (stdin)** console and a lazy-loaded Pyodide (`v0.27.5`) Web Worker with a 5-second watchdog.
+- **Markdown tutor + Load in Editor:** Assistant replies render GFM Markdown with fenced code block headers offering one-click **Copy** and **Load in Editor**.
 - **Smart debugging RAG:** Only the user question + regex-extracted Python error types from `stderr` are embedded for retrieval, while full editor code/output is passed to the LLM prompt.
 - **Demo quota + Keep-alive:** Upstash Redis limits hosted demo usage (`20` chats/IP, `200`/day global); Vercel cron (`web/vercel.json`) pings `/api/keepalive` daily with `CRON_SECRET`.
 

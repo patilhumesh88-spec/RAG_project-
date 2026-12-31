@@ -1,6 +1,16 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import {
+  isValidElement,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
+import Markdown, { type Components } from "react-markdown";
+import remarkGfm from "remark-gfm";
 import coursesRaw from "@/data/courses.json";
 import type { ByokSettings } from "./ByokModal";
 import type { EditorSnapshot } from "./CompilerPane";
@@ -35,6 +45,7 @@ interface ChatPaneProps {
   editorContext: EditorSnapshot;
   byok: ByokSettings | null;
   onJumpTo: (videoId: string, startSec: number) => void;
+  onLoadCode: (code: string) => void;
   onOpenByok: () => void;
   onQuotaRemainingChange: (remaining: number) => void;
   onQuotaExhausted: () => void;
@@ -60,11 +71,85 @@ function formatMmSs(seconds: number): string {
   return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
 }
 
+function extractNodeText(node: ReactNode): string {
+  if (typeof node === "string" || typeof node === "number") {
+    return String(node);
+  }
+  if (Array.isArray(node)) {
+    return node.map(extractNodeText).join("");
+  }
+  if (isValidElement<{ children?: ReactNode }>(node)) {
+    return extractNodeText(node.props.children);
+  }
+  return "";
+}
+
+function CodeBlock({
+  language,
+  code,
+  onLoadCode,
+}: {
+  language: string;
+  code: string;
+  onLoadCode: (snippet: string) => void;
+}) {
+  const [copied, setCopied] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+
+  const handleCopy = () => {
+    navigator.clipboard
+      ?.writeText(code)
+      .then(() => {
+        setCopied(true);
+        setTimeout(() => setCopied(false), 1500);
+      })
+      .catch(() => {
+        // Ignore clipboard errors in restricted contexts.
+      });
+  };
+
+  const handleLoad = () => {
+    onLoadCode(code);
+    setLoaded(true);
+    setTimeout(() => setLoaded(false), 1500);
+  };
+
+  return (
+    <div className="my-2 overflow-hidden rounded-md border border-zinc-800 bg-zinc-950">
+      <div className="flex items-center justify-between gap-2 border-b border-zinc-800 bg-zinc-900 px-2.5 py-1 text-[10px]">
+        <span className="font-mono font-medium uppercase tracking-wide text-zinc-400">
+          {language || "code"}
+        </span>
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={handleCopy}
+            className="rounded border border-zinc-700 bg-zinc-800/80 px-1.5 py-0.5 font-medium text-zinc-300 transition-colors hover:bg-zinc-700 hover:text-white"
+          >
+            {copied ? "Copied" : "Copy"}
+          </button>
+          <button
+            type="button"
+            onClick={handleLoad}
+            className="rounded border border-sky-500/40 bg-sky-500/10 px-1.5 py-0.5 font-medium text-sky-300 transition-colors hover:bg-sky-500/25 hover:text-sky-100"
+          >
+            {loaded ? "Loaded" : "Load in Editor"}
+          </button>
+        </div>
+      </div>
+      <pre className="overflow-x-auto p-2.5 font-mono text-[11px] leading-relaxed text-zinc-100">
+        <code>{code}</code>
+      </pre>
+    </div>
+  );
+}
+
 export function ChatPane({
   activeVideoId,
   editorContext,
   byok,
   onJumpTo,
+  onLoadCode,
   onOpenByok,
   onQuotaRemainingChange,
   onQuotaExhausted,
@@ -86,6 +171,90 @@ export function ChatPane({
   useEffect(() => {
     listEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, sending]);
+
+  const markdownComponents = useMemo<Components>(
+    () => ({
+      pre: ({ children }) => {
+        let language = "code";
+        let rawCode = "";
+
+        if (isValidElement<{ className?: string; children?: ReactNode }>(children)) {
+          const className = children.props.className ?? "";
+          const match = /language-([\w+-]+)/.exec(className);
+          if (match) language = match[1];
+          rawCode = extractNodeText(children.props.children).replace(/\n$/, "");
+        } else {
+          rawCode = extractNodeText(children).replace(/\n$/, "");
+        }
+
+        return (
+          <CodeBlock
+            language={language}
+            code={rawCode}
+            onLoadCode={onLoadCode}
+          />
+        );
+      },
+      code: ({ children }) => (
+        <code className="rounded bg-zinc-800/90 px-1 py-0.5 font-mono text-[11px] text-sky-200">
+          {children}
+        </code>
+      ),
+      p: ({ children }) => <p className="leading-relaxed">{children}</p>,
+      ul: ({ children }) => (
+        <ul className="list-disc space-y-1 pl-4">{children}</ul>
+      ),
+      ol: ({ children }) => (
+        <ol className="list-decimal space-y-1 pl-4">{children}</ol>
+      ),
+      li: ({ children }) => <li className="leading-relaxed">{children}</li>,
+      h1: ({ children }) => (
+        <h3 className="text-sm font-semibold text-zinc-100">{children}</h3>
+      ),
+      h2: ({ children }) => (
+        <h3 className="text-xs font-semibold text-zinc-100">{children}</h3>
+      ),
+      h3: ({ children }) => (
+        <h4 className="text-xs font-semibold text-zinc-200">{children}</h4>
+      ),
+      strong: ({ children }) => (
+        <strong className="font-semibold text-zinc-100">{children}</strong>
+      ),
+      blockquote: ({ children }) => (
+        <blockquote className="border-l-2 border-zinc-700 pl-3 text-zinc-300 italic">
+          {children}
+        </blockquote>
+      ),
+      a: ({ href, children }) => (
+        <a
+          href={href}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-sky-400 underline hover:text-sky-300"
+        >
+          {children}
+        </a>
+      ),
+      table: ({ children }) => (
+        <div className="my-2 overflow-x-auto rounded border border-zinc-800">
+          <table className="w-full border-collapse text-left text-[11px]">
+            {children}
+          </table>
+        </div>
+      ),
+      th: ({ children }) => (
+        <th className="border-b border-zinc-800 bg-zinc-900 px-2 py-1 font-semibold text-zinc-200">
+          {children}
+        </th>
+      ),
+      td: ({ children }) => (
+        <td className="border-t border-zinc-800/70 px-2 py-1 text-zinc-300">
+          {children}
+        </td>
+      ),
+    }),
+    [onLoadCode]
+  );
 
   const sendMessage = async (rawText: string) => {
     const trimmed = rawText.trim();
@@ -251,8 +420,8 @@ export function ChatPane({
                 Ask anything about both Python courses
               </p>
               <p className="mt-1 text-[11px] text-zinc-500">
-                Get grounded answers with clickable timestamps, or run code on
-                the left and ask why you hit an error.
+                Get grounded Markdown answers with clickable timestamps and
+                one-click Load in Editor code blocks.
               </p>
             </div>
             <div className="flex flex-wrap gap-1.5">
@@ -278,28 +447,39 @@ export function ChatPane({
               msg.role === "user" ? "items-end" : "items-start"
             }`}
           >
-            <div
-              className={`max-w-[92%] whitespace-pre-wrap rounded-lg px-3 py-2 text-xs leading-relaxed ${
-                msg.role === "user"
-                  ? "bg-sky-600/90 text-white"
-                  : msg.isError
-                    ? "border border-rose-500/40 bg-rose-500/10 text-rose-200"
-                    : "border border-zinc-800 bg-zinc-950 text-zinc-200"
-              }`}
-            >
-              {msg.content}
-              {msg.isLimitError && (
-                <div className="mt-2">
-                  <button
-                    type="button"
-                    onClick={onOpenByok}
-                    className="rounded bg-zinc-100 px-2.5 py-1 text-[11px] font-medium text-zinc-950 hover:bg-white"
+            {msg.role === "assistant" && !msg.isError ? (
+              <div className="w-full max-w-[96%] rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-zinc-200">
+                <div className="space-y-2 text-xs leading-relaxed">
+                  <Markdown
+                    remarkPlugins={[remarkGfm]}
+                    components={markdownComponents}
                   >
-                    Open API Key Settings
-                  </button>
+                    {msg.content}
+                  </Markdown>
                 </div>
-              )}
-            </div>
+              </div>
+            ) : (
+              <div
+                className={`max-w-[92%] whitespace-pre-wrap rounded-lg px-3 py-2 text-xs leading-relaxed ${
+                  msg.role === "user"
+                    ? "bg-sky-600/90 text-white"
+                    : "border border-rose-500/40 bg-rose-500/10 text-rose-200"
+                }`}
+              >
+                {msg.content}
+                {msg.isLimitError && (
+                  <div className="mt-2">
+                    <button
+                      type="button"
+                      onClick={onOpenByok}
+                      className="rounded bg-zinc-100 px-2.5 py-1 text-[11px] font-medium text-zinc-950 hover:bg-white"
+                    >
+                      Open API Key Settings
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
 
             {msg.citations && msg.citations.length > 0 && (() => {
               const fccCitations = msg.citations.filter(
@@ -326,7 +506,7 @@ export function ChatPane({
                 ];
 
                 return (
-                  <div className="mt-2 w-full max-w-[92%] rounded-lg border border-zinc-800 bg-zinc-950/70 p-2.5">
+                  <div className="mt-2 w-full max-w-[96%] rounded-lg border border-zinc-800 bg-zinc-950/70 p-2.5">
                     <p className="mb-2 text-[11px] font-medium text-zinc-400">
                       Available in both courses — choose where to watch:
                     </p>
@@ -385,7 +565,7 @@ export function ChatPane({
               }
 
               return (
-                <div className="mt-1.5 flex max-w-[92%] flex-wrap gap-1.5">
+                <div className="mt-1.5 flex max-w-[96%] flex-wrap gap-1.5">
                   {msg.citations.map((cit) => {
                     const shortChannel = getChannelShortName(cit.video_id);
                     const sec = Math.max(0, Math.floor(cit.start_sec));

@@ -35,6 +35,7 @@ interface VideoPaneProps {
   activeVideoId: string;
   onActiveVideoChange: (videoId: string) => void;
   onActiveChapterChange?: (startSec: number) => void;
+  disablePointerEvents?: boolean;
 }
 
 interface YTPlayer {
@@ -111,7 +112,12 @@ function findChapterForTime(course: CourseItem | undefined, sec: number): Course
 
 export const VideoPane = forwardRef<VideoPaneHandle, VideoPaneProps>(
   function VideoPane(
-    { activeVideoId, onActiveVideoChange, onActiveChapterChange },
+    {
+      activeVideoId,
+      onActiveVideoChange,
+      onActiveChapterChange,
+      disablePointerEvents = false,
+    },
     ref
   ) {
     const mountRef = useRef<HTMLDivElement | null>(null);
@@ -373,7 +379,11 @@ export const VideoPane = forwardRef<VideoPaneHandle, VideoPaneProps>(
     return (
       <section className="flex h-full min-h-0 flex-col overflow-hidden rounded-lg border border-zinc-800 bg-zinc-900/60">
         {/* YouTube IFrame + Distraction-Free Focus Overlay */}
-        <div className="relative aspect-video w-full min-h-0 flex-1 bg-black lg:aspect-auto">
+        <div
+          className={`relative aspect-video w-full min-h-0 flex-1 bg-black lg:aspect-auto ${
+            disablePointerEvents ? "pointer-events-none" : ""
+          }`}
+        >
           <div ref={mountRef} className="h-full w-full" />
 
           {overlayMode === "paused" && (
