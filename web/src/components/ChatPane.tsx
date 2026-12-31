@@ -564,13 +564,20 @@ export function ChatPane({
               >
                 {msg.content}
                 {msg.isLimitError && (
-                  <div className="mt-2">
+                  <div className="mt-2 flex flex-wrap items-center gap-2.5">
                     <button
                       type="button"
                       onClick={onOpenByok}
                       className="rounded-md bg-fg px-2.5 py-1 text-[11px] font-medium text-app transition-opacity hover:opacity-90"
                     >
                       Open API Key Settings
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onOpenByok}
+                      className="text-[11px] font-medium text-cb underline decoration-cb/40 underline-offset-2 transition-colors hover:decoration-cb"
+                    >
+                      How does this work?
                     </button>
                   </div>
                 )}

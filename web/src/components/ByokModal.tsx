@@ -1,7 +1,14 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { KeyRound, X } from "lucide-react";
+import {
+  ExternalLink,
+  KeyRound,
+  Lock,
+  ShieldCheck,
+  Sparkles,
+  X,
+} from "lucide-react";
 
 export type ByokProvider =
   | "gemini"
@@ -163,13 +170,69 @@ export function ByokModal({
           </button>
         </div>
 
-        <p className="mb-4 text-[11px] leading-relaxed text-fg-muted">
-          Stored only in this browser tab&apos;s{" "}
-          <code className="rounded bg-code-inline px-1 py-0.5 font-mono text-[10px] text-fg-secondary">
-            sessionStorage
-          </code>{" "}
-          — sent per request via headers and never saved on the server.
-        </p>
+        {/* How Your Key Works explainer */}
+        <div className="mb-3.5 rounded-lg border border-line-subtle bg-subtle p-3">
+          <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-fg-muted">
+            How Your Key Works
+          </p>
+          <ul className="space-y-2 text-[11px] leading-snug text-fg-secondary">
+            <li className="flex items-start gap-2">
+              <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-fcc" />
+              <span>
+                <strong className="font-medium text-fg">
+                  Stays in this tab:
+                </strong>{" "}
+                Saved only in{" "}
+                <code className="rounded bg-code-inline px-1 py-0.5 font-mono text-[10px] text-fg">
+                  sessionStorage
+                </code>{" "}
+                and wiped automatically when you close the tab.
+              </span>
+            </li>
+            <li className="flex items-start gap-2">
+              <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-cb" />
+              <span>
+                <strong className="font-medium text-fg">
+                  Never stored or logged:
+                </strong>{" "}
+                Sent over HTTPS strictly to run your active chat request — zero
+                database storage.
+              </span>
+            </li>
+            <li className="flex items-start gap-2">
+              <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+              <span>
+                <strong className="font-medium text-fg">
+                  Unlimited chats:
+                </strong>{" "}
+                Bypasses the 20-chat demo cap with your own provider key
+                (auto-detects Gemini, Groq, OpenAI, OpenRouter, Anthropic).
+              </span>
+            </li>
+          </ul>
+          <div className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-line-subtle pt-2 text-[11px] text-fg-muted">
+            <span>Need a free key?</span>
+            <a
+              href="https://aistudio.google.com/apikey"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-0.5 font-medium text-cb hover:underline"
+            >
+              <span>Google AI Studio</span>
+              <ExternalLink className="h-2.5 w-2.5" />
+            </a>
+            <span className="opacity-50">·</span>
+            <a
+              href="https://console.groq.com/keys"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-0.5 font-medium text-cb hover:underline"
+            >
+              <span>Groq Console</span>
+              <ExternalLink className="h-2.5 w-2.5" />
+            </a>
+          </div>
+        </div>
 
         <form onSubmit={handleSubmit} className="space-y-3">
           <div>
