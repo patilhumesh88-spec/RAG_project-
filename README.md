@@ -74,6 +74,7 @@ Exposes Weaviate `1.41.3` on HTTP port `8080` and gRPC port `50051` with persist
 ├── web/                      # Next.js App Router app (UI, API routes, Pyodide worker)
 ├── docker-compose.yml        # Local Weaviate 1.41.3 container
 ├── requirements.txt          # Pinned Python ingestion dependencies
+├── CONTEXT.md                # Full architecture & session handoff guide
 └── LICENSE                   # MIT
 ```
 
