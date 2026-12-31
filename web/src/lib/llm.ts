@@ -112,7 +112,8 @@ function formatMmSs(seconds: number): string {
   return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
 }
 
-function buildSystemInstruction(): string {
+function buildSystemInstruction(videoScope?: string): string {
+  const isAllScope = !videoScope || videoScope === "all";
   return [
     "You are an expert Python tutor for a dual-video Python learning platform.",
     "Answer the learner's question clearly, accurately, and concisely using the provided course transcript chunks as your primary reference.",
@@ -121,8 +122,13 @@ function buildSystemInstruction(): string {
     "- You MUST ONLY cite chunks that appear in the RETRIEVED TRANSCRIPT CHUNKS section.",
     "- Every citation's video_id and start_sec MUST match a retrieved chunk EXACTLY.",
     "- Never invent timestamps or cite videos not present in the retrieved chunks.",
+    ...(isAllScope
+      ? [
+          "- CROSS-VIDEO RULE (videoScope='all'): If retrieved chunks from BOTH videos (rfscVS0vtbw and 6GuyMZ-cSzE) genuinely cover the asked topic, you MUST include at least one citation from EACH video so the learner can choose which instructor to watch. If only one video genuinely covers the topic (e.g., FastAPI, Pydantic, Streamlit), cite ONLY that video.",
+        ]
+      : []),
     "- Format label concisely like '<Chapter Title> @ MM:SS'.",
-    "- Respond with valid JSON strictly matching: {\"answer\": string, \"citations\": [{video_id, video_title, chapter_title, start_sec, label}]}.",
+    '- Respond with valid JSON strictly matching: {"answer": string, "citations": [{video_id, video_title, chapter_title, start_sec, label}]}.',
   ].join("\n");
 }
 
@@ -157,7 +163,7 @@ function buildUserPrompt(params: {
 
   if (params.history && params.history.length > 0) {
     parts.push("\nRECENT CONVERSATION:");
-    for (const turn of params.history.slice(-6)) {
+    for (const turn of params.history.slice(-4)) {
       parts.push(`${turn.role.toUpperCase()}: ${turn.content}`);
     }
   }
@@ -255,6 +261,9 @@ async function callGeminiInteractions(
       store: false,
       system_instruction: systemInstruction,
       input: userPrompt,
+      generation_config: {
+        max_output_tokens: 512,
+      },
       response_format: {
         type: "text",
         mime_type: "application/json",
@@ -301,6 +310,7 @@ async function callOpenAiCompatible(params: {
     },
     body: JSON.stringify({
       model: params.model,
+      max_tokens: 512,
       response_format: { type: "json_object" },
       messages: [
         { role: "system", content: params.systemInstruction },
@@ -341,7 +351,7 @@ async function callAnthropic(params: {
     },
     body: JSON.stringify({
       model: params.model,
-      max_tokens: 1024,
+      max_tokens: 512,
       system: params.systemInstruction,
       messages: [{ role: "user", content: params.userPrompt }],
     }),
@@ -365,11 +375,12 @@ export async function generateCourseAnswer(params: {
   message: string;
   chunks: CourseChunk[];
   history?: ChatTurn[];
+  videoScope?: string;
   includeEditorContext?: boolean;
   editorContext?: EditorContext;
   byok?: ByokConfig;
 }): Promise<ChatAnswer> {
-  const systemInstruction = buildSystemInstruction();
+  const systemInstruction = buildSystemInstruction(params.videoScope);
   const userPrompt = buildUserPrompt({
     message: params.message,
     history: params.history,

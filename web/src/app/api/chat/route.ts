@@ -56,7 +56,8 @@ function parseByokHeaders(headers: Headers): ByokConfig | undefined {
   const apiKey = headers.get("x-user-api-key")?.trim();
   if (!apiKey) return undefined;
 
-  const rawProvider = headers.get("x-user-provider")?.trim().toLowerCase() ?? "gemini";
+  const rawProvider =
+    headers.get("x-user-provider")?.trim().toLowerCase() ?? "gemini";
   const parsedProvider = ValidProviderSchema.safeParse(rawProvider);
   if (!parsedProvider.success) {
     throw new LlmProviderError(
@@ -77,6 +78,7 @@ function parseByokHeaders(headers: Headers): ByokConfig | undefined {
 }
 
 export async function POST(req: Request) {
+  const totalStart = performance.now();
   try {
     const rawBody = await req.json().catch(() => null);
     const parsedBody = ChatRequestSchema.safeParse(rawBody);
@@ -95,25 +97,6 @@ export async function POST(req: Request) {
 
     const byok = parseByokHeaders(req.headers);
     const isByok = Boolean(byok);
-    let remaining: number | null = null;
-
-    if (!isByok) {
-      const ip = extractClientIp(req.headers);
-      const ipHash = hashClientIp(ip);
-      const quota = await consumeDemoQuota(ipHash);
-      if (!quota.allowed) {
-        return NextResponse.json(
-          {
-            error: "DEMO_LIMIT_REACHED",
-            remaining: 0,
-            reason: quota.reason,
-          },
-          { status: 429 }
-        );
-      }
-      remaining = quota.remaining;
-    }
-
     const { message, history, videoScope, includeEditorContext, editorContext } =
       parsedBody.data;
 
@@ -125,22 +108,64 @@ export async function POST(req: Request) {
     const ragQuery =
       errorTypes.length > 0 ? `${message} ${errorTypes.join(" ")}` : message;
 
-    const chunks = await searchCourseChunks(ragQuery, videoScope ?? "all");
+    const weaviateStart = performance.now();
+    let weaviateMs = 0;
+    const searchPromise = searchCourseChunks(
+      ragQuery,
+      videoScope ?? "all"
+    ).finally(() => {
+      weaviateMs = Math.round(performance.now() - weaviateStart);
+    });
 
+    let remaining: number | null = null;
+    let chunks;
+
+    if (!isByok) {
+      const ip = extractClientIp(req.headers);
+      const ipHash = hashClientIp(ip);
+      const [quota, searchResults] = await Promise.all([
+        consumeDemoQuota(ipHash),
+        searchPromise,
+      ]);
+      if (!quota.allowed) {
+        return NextResponse.json(
+          {
+            error: "DEMO_LIMIT_REACHED",
+            remaining: 0,
+            reason: quota.reason,
+          },
+          { status: 429 }
+        );
+      }
+      remaining = quota.remaining;
+      chunks = searchResults;
+    } else {
+      chunks = await searchPromise;
+    }
+
+    const llmStart = performance.now();
     const result = await generateCourseAnswer({
       message,
       chunks,
       history,
+      videoScope: videoScope ?? "all",
       includeEditorContext,
       editorContext,
       byok,
     });
+    const llmMs = Math.round(performance.now() - llmStart);
+    const totalMs = Math.round(performance.now() - totalStart);
 
     return NextResponse.json({
       answer: result.answer,
       citations: result.citations,
       mode: isByok ? "byok" : "demo",
       remaining,
+      timing: {
+        weaviateMs,
+        llmMs,
+        totalMs,
+      },
     });
   } catch (err) {
     if (err instanceof LlmProviderError) {
