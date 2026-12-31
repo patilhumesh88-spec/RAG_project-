@@ -18,12 +18,16 @@ import CodeMirror, {
 import { python } from "@codemirror/lang-python";
 import { oneDark } from "@codemirror/theme-one-dark";
 import {
+  AlertTriangle,
+  Bug,
   Keyboard,
   Play,
+  Sparkles,
   Square,
   Terminal,
   Trash2,
 } from "lucide-react";
+import { detectLocalIdeIssues } from "@/lib/browserCompat";
 
 export interface EditorSnapshot {
   code: string;
@@ -39,6 +43,7 @@ export interface CompilerPaneHandle {
 interface CompilerPaneProps {
   theme: "dark" | "light";
   onContextChange: (snapshot: EditorSnapshot) => void;
+  onAskTutor: (prompt: string) => void;
 }
 
 const EXECUTION_TIMEOUT_MS = 5000;
@@ -162,7 +167,7 @@ type WorkerStatus = "idle" | "loading" | "ready" | "running" | "error";
 type ConsoleTab = "output" | "input";
 
 export const CompilerPane = forwardRef<CompilerPaneHandle, CompilerPaneProps>(
-  function CompilerPane({ theme, onContextChange }, ref) {
+  function CompilerPane({ theme, onContextChange, onAskTutor }, ref) {
     const [code, setCode] = useState(STARTER_CODE);
     const [stdin, setStdin] = useState("");
     const [stdout, setStdout] = useState("");
@@ -183,6 +188,10 @@ export const CompilerPane = forwardRef<CompilerPaneHandle, CompilerPaneProps>(
 
     const isDark = theme === "dark";
     const needsStdin = useMemo(() => /\binput\s*\(/.test(code), [code]);
+    const localIdeIssues = useMemo(
+      () => detectLocalIdeIssues(code, stderr),
+      [code, stderr]
+    );
 
     useImperativeHandle(
       ref,
@@ -392,6 +401,19 @@ export const CompilerPane = forwardRef<CompilerPaneHandle, CompilerPaneProps>(
               <div className="ml-auto flex items-center gap-1">
                 <button
                   type="button"
+                  onClick={() =>
+                    onAskTutor(
+                      "Review and explain my code in the editor. Point out any issues, best practices, or next concepts to try."
+                    )
+                  }
+                  title="Ask Tutor to review or explain your code"
+                  className="inline-flex items-center gap-1 rounded-md border border-cb/35 bg-sky-500/10 px-2 py-1 text-[11px] font-medium text-sky-700 transition-colors hover:bg-sky-500/20 dark:text-sky-300"
+                >
+                  <Sparkles className="h-3 w-3" />
+                  <span className="hidden sm:inline">Ask Tutor</span>
+                </button>
+                <button
+                  type="button"
                   onClick={handleRun}
                   disabled={status === "running"}
                   title="Run code (Ctrl+Enter / Cmd+Enter)"
@@ -512,31 +534,50 @@ export const CompilerPane = forwardRef<CompilerPaneHandle, CompilerPaneProps>(
 
             <div className="flex min-h-[100px] flex-1 flex-col overflow-hidden sm:min-h-0">
               {activeTab === "output" ? (
-                <pre
+                <div
                   role="tabpanel"
-                  className="h-full min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-words bg-surface p-3 font-mono text-xs leading-relaxed"
+                  className="flex h-full min-h-0 flex-1 flex-col overflow-auto bg-surface p-3"
                 >
-                  {initializing && (
-                    <span className="text-cb">
-                      Loading Python runtime (first run only)...
-                    </span>
+                  <pre className="whitespace-pre-wrap break-words font-mono text-xs leading-relaxed">
+                    {initializing && (
+                      <span className="text-cb">
+                        Loading Python runtime (first run only)...
+                      </span>
+                    )}
+                    {!initializing && stdout && (
+                      <span className="text-emerald-600 dark:text-emerald-300">
+                        {stdout}
+                      </span>
+                    )}
+                    {!initializing && stderr && (
+                      <span className="text-rose-600 dark:text-rose-400">
+                        {stderr}
+                      </span>
+                    )}
+                    {!initializing && !stdout && !stderr && (
+                      <span className="text-fg-muted">
+                        No output yet. Press Run to execute main.py.
+                      </span>
+                    )}
+                  </pre>
+
+                  {!initializing && stderr.trim().length > 0 && (
+                    <div className="mt-3 shrink-0 border-t border-line-subtle pt-2.5">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onAskTutor(
+                            "Explain why my code produced this error in stderr and show me how to fix it with a clean runnable Python snippet."
+                          )
+                        }
+                        className="inline-flex items-center gap-1.5 rounded-md border border-rose-500/35 bg-rose-500/10 px-2.5 py-1 text-[11px] font-medium text-rose-700 transition-colors hover:bg-rose-500/20 dark:text-rose-300"
+                      >
+                        <Bug className="h-3 w-3" />
+                        <span>Debug with Tutor</span>
+                      </button>
+                    </div>
                   )}
-                  {!initializing && stdout && (
-                    <span className="text-emerald-600 dark:text-emerald-300">
-                      {stdout}
-                    </span>
-                  )}
-                  {!initializing && stderr && (
-                    <span className="text-rose-600 dark:text-rose-400">
-                      {stderr}
-                    </span>
-                  )}
-                  {!initializing && !stdout && !stderr && (
-                    <span className="text-fg-muted">
-                      No output yet. Press Run to execute main.py.
-                    </span>
-                  )}
-                </pre>
+                </div>
               ) : (
                 <textarea
                   role="tabpanel"
@@ -556,6 +597,37 @@ export const CompilerPane = forwardRef<CompilerPaneHandle, CompilerPaneProps>(
             </div>
           </div>
         </div>
+
+        {/* Subtle Local IDE Notice Banner */}
+        {localIdeIssues.isLocalOnly && (
+          <div
+            role="status"
+            className="flex shrink-0 flex-wrap items-center gap-x-2.5 gap-y-1.5 border-t border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 text-[11px] leading-snug text-amber-800 dark:text-amber-200"
+          >
+            <div className="flex min-w-0 flex-1 items-start gap-1.5">
+              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+              <span>
+                <strong className="font-semibold">Runs locally only:</strong>{" "}
+                {localIdeIssues.matchedItems.join(", ")} isn&apos;t supported in
+                the browser Python sandbox (Pyodide). Use VS Code / PyCharm
+                locally, or ask the tutor for setup steps or a browser-runnable
+                alternative.
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() =>
+                onAskTutor(
+                  `My code uses ${localIdeIssues.matchedItems.join(", ")} which cannot run in the browser Pyodide sandbox. Give me exact local IDE setup steps and a pure-Python browser-runnable equivalent/mock snippet I can practice right here.`
+                )
+              }
+              className="inline-flex shrink-0 items-center gap-1 rounded-md border border-amber-600/35 bg-amber-500/15 px-2 py-0.5 text-[11px] font-medium text-amber-900 transition-colors hover:bg-amber-500/25 dark:border-amber-400/35 dark:text-amber-100"
+            >
+              <Sparkles className="h-3 w-3" />
+              <span>Ask Tutor how to run this</span>
+            </button>
+          </div>
+        )}
 
         {/* Sleek 24px Bottom IDE Status Bar */}
         <div className="flex h-6 shrink-0 items-center justify-between border-t border-line bg-elevated/80 px-2.5 font-mono text-[10px] text-fg-muted">

@@ -26,7 +26,7 @@ import {
   loadByokSettings,
   type ByokSettings,
 } from "@/components/ByokModal";
-import { ChatPane } from "@/components/ChatPane";
+import { ChatPane, type ChatPaneHandle } from "@/components/ChatPane";
 import {
   CompilerPane,
   type CompilerPaneHandle,
@@ -91,6 +91,7 @@ function applyThemeClass(theme: StudioTheme) {
 export default function HomePage() {
   const videoRef = useRef<VideoPaneHandle | null>(null);
   const compilerRef = useRef<CompilerPaneHandle | null>(null);
+  const chatRef = useRef<ChatPaneHandle | null>(null);
   const workspaceRef = useRef<HTMLElement | null>(null);
   const leftColRef = useRef<HTMLDivElement | null>(null);
 
@@ -221,6 +222,13 @@ export default function HomePage() {
 
   const handleLoadCode = useCallback((snippet: string) => {
     compilerRef.current?.setCode(snippet);
+  }, []);
+
+  const handleAskTutor = useCallback((prompt: string) => {
+    setFocusMode(false);
+    requestAnimationFrame(() => {
+      chatRef.current?.askWithEditorContext(prompt);
+    });
   }, []);
 
   const handleOpenByok = useCallback(() => {
@@ -673,6 +681,7 @@ export default function HomePage() {
               ref={compilerRef}
               theme={theme}
               onContextChange={setEditorContext}
+              onAskTutor={handleAskTutor}
             />
           </div>
         </div>
@@ -712,6 +721,7 @@ export default function HomePage() {
           }`}
         >
           <ChatPane
+            ref={chatRef}
             activeVideoId={activeVideoId}
             editorContext={editorContext}
             byok={byok}

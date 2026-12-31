@@ -1,5 +1,6 @@
 import { GoogleGenAI } from "@google/genai";
 import { z } from "zod";
+import type { LocalIdeCompatResult } from "./browserCompat";
 import type { CourseChunk } from "./weaviate";
 
 export type ByokProvider =
@@ -112,12 +113,32 @@ function formatMmSs(seconds: number): string {
   return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
 }
 
-function buildSystemInstruction(videoScope?: string): string {
+function buildSystemInstruction(
+  videoScope?: string,
+  localIdeIssues?: LocalIdeCompatResult
+): string {
   const isAllScope = !videoScope || videoScope === "all";
+  const detectedLocalLine = localIdeIssues?.isLocalOnly
+    ? [
+        `- DETECTED LOCAL-ONLY CODE: The learner's editor contains [${localIdeIssues.matchedItems.join(", ")}] (${localIdeIssues.reason}). Address this explicitly right at the top of your reply.`,
+      ]
+    : [];
+
   return [
     "You are an expert Python tutor for a dual-video Python learning platform.",
-    "Answer the learner's question clearly, accurately, and concisely using the provided course transcript chunks as your primary reference.",
+    "Answer the learner's question clearly, accurately, and thoroughly using the provided course transcript chunks as your primary reference.",
     "If editor code/output/stderr is provided, explain and fix the learner's issue directly while pointing to the most relevant course timestamps.",
+    "MARKDOWN FORMATTING RULES:",
+    "- Start with a concise 1-2 sentence direct answer.",
+    "- Follow with structured **Key Points** or **Step-by-Step** bullet points (bolding key terms).",
+    "- Use clean Markdown headings (###), bullet/numbered lists, inline `code`, and short paragraphs — keep explanations thorough yet scannable, with no walls of text.",
+    "- Include a clean, self-contained ```python fenced code block whenever teaching syntax or fixing code so the learner can click Load in Editor and run it immediately.",
+    "LOCAL IDE / PYODIDE AWARENESS:",
+    "- Whenever the user asks about or pastes local-only code (FastAPI, uvicorn, requests, httpx, LLM API SDK calls, pip install, local OS file paths, Streamlit, Flask, Django, Pydantic, dotenv, GUI/CV/ML packages, subprocess, socket, etc.):",
+    "  1) Clearly flag upfront that it **will not run in this browser Pyodide sandbox** and requires a local IDE (VS Code / PyCharm).",
+    "  2) Provide exact quick local setup steps (`pip install ...` + run command).",
+    "  3) Provide a pure-Python browser-runnable equivalent/mock ```python snippet when applicable so they can still practice the concept right in the editor.",
+    ...detectedLocalLine,
     "CRITICAL CITATION RULES:",
     "- You MUST ONLY cite chunks that appear in the RETRIEVED TRANSCRIPT CHUNKS section.",
     "- Every citation's video_id and start_sec MUST match a retrieved chunk EXACTLY.",
@@ -262,7 +283,7 @@ async function callGeminiInteractions(
       system_instruction: systemInstruction,
       input: userPrompt,
       generation_config: {
-        max_output_tokens: 512,
+        max_output_tokens: 1100,
       },
       response_format: {
         type: "text",
@@ -310,7 +331,7 @@ async function callOpenAiCompatible(params: {
     },
     body: JSON.stringify({
       model: params.model,
-      max_tokens: 512,
+      max_tokens: 1100,
       response_format: { type: "json_object" },
       messages: [
         { role: "system", content: params.systemInstruction },
@@ -351,7 +372,7 @@ async function callAnthropic(params: {
     },
     body: JSON.stringify({
       model: params.model,
-      max_tokens: 512,
+      max_tokens: 1100,
       system: params.systemInstruction,
       messages: [{ role: "user", content: params.userPrompt }],
     }),
@@ -378,9 +399,13 @@ export async function generateCourseAnswer(params: {
   videoScope?: string;
   includeEditorContext?: boolean;
   editorContext?: EditorContext;
+  localIdeIssues?: LocalIdeCompatResult;
   byok?: ByokConfig;
 }): Promise<ChatAnswer> {
-  const systemInstruction = buildSystemInstruction(params.videoScope);
+  const systemInstruction = buildSystemInstruction(
+    params.videoScope,
+    params.localIdeIssues
+  );
   const userPrompt = buildUserPrompt({
     message: params.message,
     history: params.history,

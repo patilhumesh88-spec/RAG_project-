@@ -1,8 +1,10 @@
 "use client";
 
 import {
+  forwardRef,
   isValidElement,
   useEffect,
+  useImperativeHandle,
   useMemo,
   useRef,
   useState,
@@ -51,6 +53,10 @@ interface ChatMessage {
   timing?: ChatTiming;
   isError?: boolean;
   isLimitError?: boolean;
+}
+
+export interface ChatPaneHandle {
+  askWithEditorContext: (prompt: string) => void;
 }
 
 interface ChatPaneProps {
@@ -199,16 +205,20 @@ function CodeBlock({
   );
 }
 
-export function ChatPane({
-  activeVideoId,
-  editorContext,
-  byok,
-  onJumpTo,
-  onLoadCode,
-  onOpenByok,
-  onQuotaRemainingChange,
-  onQuotaExhausted,
-}: ChatPaneProps) {
+export const ChatPane = forwardRef<ChatPaneHandle, ChatPaneProps>(
+  function ChatPane(
+    {
+      activeVideoId,
+      editorContext,
+      byok,
+      onJumpTo,
+      onLoadCode,
+      onOpenByok,
+      onQuotaRemainingChange,
+      onQuotaExhausted,
+    },
+    ref
+  ) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
@@ -218,6 +228,25 @@ export function ChatPane({
 
   const listEndRef = useRef<HTMLDivElement | null>(null);
   const msgCounterRef = useRef(0);
+  const latestEditorRef = useRef<EditorSnapshot>(editorContext);
+  const sendMessageRef = useRef<
+    (rawText: string, forceEditorContext?: boolean) => Promise<void>
+  >(async () => {});
+
+  useEffect(() => {
+    latestEditorRef.current = editorContext;
+  }, [editorContext]);
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      askWithEditorContext: (prompt: string) => {
+        setIncludeEditorContext(true);
+        void sendMessageRef.current(prompt, true);
+      },
+    }),
+    []
+  );
 
   const nextId = (prefix: "u" | "a" | "e") => {
     msgCounterRef.current += 1;
@@ -260,41 +289,50 @@ export function ChatPane({
         );
       },
       code: ({ children }) => (
-        <code className="rounded bg-code-inline px-1.5 py-0.5 font-mono text-[11px] text-fg">
+        <code className="rounded border border-line-subtle bg-code-inline px-1.5 py-0.5 font-mono text-[11px] text-fg">
           {children}
         </code>
       ),
-      p: ({ children }) => <p className="leading-[1.6]">{children}</p>,
+      p: ({ children }) => (
+        <p className="my-1.5 leading-[1.6] first:mt-0 last:mb-0">{children}</p>
+      ),
       ul: ({ children }) => (
-        <ul className="list-disc space-y-1 pl-4 text-fg-secondary">{children}</ul>
+        <ul className="my-2 list-disc space-y-1.5 pl-5 text-fg-secondary marker:text-fg-muted">
+          {children}
+        </ul>
       ),
       ol: ({ children }) => (
-        <ol className="list-decimal space-y-1 pl-4 text-fg-secondary">
+        <ol className="my-2 list-decimal space-y-1.5 pl-5 text-fg-secondary marker:text-fg-muted">
           {children}
         </ol>
       ),
-      li: ({ children }) => <li className="leading-[1.55] text-fg">{children}</li>,
+      li: ({ children }) => (
+        <li className="pl-0.5 leading-[1.55] text-fg">{children}</li>
+      ),
       h1: ({ children }) => (
-        <h3 className="text-[13px] font-semibold tracking-tight text-fg">
+        <h3 className="mt-3 mb-1.5 text-[13px] font-semibold tracking-tight text-fg first:mt-0">
           {children}
         </h3>
       ),
       h2: ({ children }) => (
-        <h3 className="text-xs font-semibold tracking-tight text-fg">
+        <h2 className="mt-3 mb-1.5 text-[13px] font-semibold tracking-tight text-fg first:mt-0">
           {children}
-        </h3>
+        </h2>
       ),
       h3: ({ children }) => (
-        <h4 className="text-xs font-semibold text-fg-secondary">{children}</h4>
+        <h3 className="mt-2.5 mb-1 text-xs font-semibold tracking-tight text-fg first:mt-0">
+          {children}
+        </h3>
       ),
       strong: ({ children }) => (
         <strong className="font-semibold text-fg">{children}</strong>
       ),
       blockquote: ({ children }) => (
-        <blockquote className="border-l-2 border-line pl-3 text-fg-secondary italic">
+        <blockquote className="my-2 rounded-r border-l-2 border-cb/50 bg-elevated/40 py-1.5 pl-3 pr-2 text-fg-secondary italic">
           {children}
         </blockquote>
       ),
+      hr: () => <hr className="my-3 border-line-subtle" />,
       a: ({ href, children }) => (
         <a
           href={href}
@@ -326,9 +364,12 @@ export function ChatPane({
     [onLoadCode]
   );
 
-  const sendMessage = async (rawText: string) => {
+  const sendMessage = async (rawText: string, forceEditorContext = false) => {
     const trimmed = rawText.trim();
     if (!trimmed || sending) return;
+
+    const shouldIncludeEditor = forceEditorContext || includeEditorContext;
+    const activeEditor = latestEditorRef.current;
 
     const userMsg: ChatMessage = {
       id: nextId("u"),
@@ -364,8 +405,8 @@ export function ChatPane({
           message: trimmed,
           history,
           videoScope: scope === "all" ? "all" : activeVideoId,
-          includeEditorContext,
-          editorContext: includeEditorContext ? editorContext : undefined,
+          includeEditorContext: shouldIncludeEditor,
+          editorContext: shouldIncludeEditor ? activeEditor : undefined,
         }),
       });
 
@@ -439,6 +480,10 @@ export function ChatPane({
     event.preventDefault();
     void sendMessage(input);
   };
+
+  useEffect(() => {
+    sendMessageRef.current = sendMessage;
+  });
 
   const handleClearChat = () => {
     if (sending || messages.length === 0) return;
@@ -802,4 +847,5 @@ export function ChatPane({
       </form>
     </section>
   );
-}
+  }
+);

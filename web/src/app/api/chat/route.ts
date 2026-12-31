@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { detectLocalIdeIssues } from "@/lib/browserCompat";
 import {
   generateCourseAnswer,
   LlmProviderError,
@@ -143,6 +144,11 @@ export async function POST(req: Request) {
       chunks = await searchPromise;
     }
 
+    const localIdeIssues =
+      includeEditorContext && editorContext
+        ? detectLocalIdeIssues(editorContext.code, editorContext.stderr)
+        : undefined;
+
     const llmStart = performance.now();
     const result = await generateCourseAnswer({
       message,
@@ -151,6 +157,7 @@ export async function POST(req: Request) {
       videoScope: videoScope ?? "all",
       includeEditorContext,
       editorContext,
+      localIdeIssues,
       byok,
     });
     const llmMs = Math.round(performance.now() - llmStart);
