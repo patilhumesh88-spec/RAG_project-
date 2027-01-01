@@ -490,7 +490,7 @@ export default function HomePage() {
           </div>
 
           <a
-            href="https://github.com/patilhumesh88-spec/RAG_project-"
+            href="https://github.com/patilhumesh88-spec/ison-python-studio"
             target="_blank"
             rel="noopener noreferrer"
             aria-label="Enjoying the workspace? Star the repo on GitHub"

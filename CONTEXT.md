@@ -1,4 +1,4 @@
-# Project Context & Handoff Guide — ISON Python Workspace (`RAG_project-`)
+# Project Context & Handoff Guide — ISON Python Workspace (`ison-python-studio`)
 
 > **Use this file to resume work immediately in any new chat or terminal session.**
 > Contains **zero secrets** — only architecture, exact state, variable names, decisions, gotchas, and next steps.
@@ -7,7 +7,7 @@
 
 ## 1. Current State (Snapshot)
 
-- **Repo URL:** `https://github.com/patilhumesh88-spec/RAG_project-` (`origin/main`)
+- **Repo URL:** `https://github.com/patilhumesh88-spec/ison-python-studio` (`origin/main`)
 - **Live Demo:** `https://rag-project-three-delta.vercel.app/`
 - **Local Workspace Path:** `C:\Users\Lenovo\Projects\RAG_project-` (**outside OneDrive** — always work here!)
   - Old abandoned copy inside OneDrive: `C:\Users\Lenovo\OneDrive\Pictures\Documents\GitHub\RAG_project-` (safe to delete manually once confirmed).
